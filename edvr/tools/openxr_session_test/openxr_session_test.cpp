@@ -23,6 +23,9 @@ struct Fake {
   uint32_t endedLayers=0;
   const XrCompositionLayerBaseHeader* const* layerPointer=nullptr;
   XrEnvironmentBlendMode endedBlend=XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
+  bool checkAck=false, expectedAck=false, expectedF8=false, ackF8=false;
+  XrSession ackSession=XR_NULL_HANDLE;
+  XrTime ackTime=0;
 };
 Fake* f=nullptr;
 bool success(XrResult r) {return r==XR_SUCCESS || r==XR_SESSION_LOSS_PENDING || r==XR_FRAME_DISCARDED;}
@@ -73,6 +76,11 @@ XrResult XRAPI_PTR endFrame(XrSession s,const XrFrameEndInfo* b) {
   check(b->displayTime==f->waitedTime,"end uses exact waited display time");
   check(!b->layerCount || b->layers,"end layer pointer");
   check(b->environmentBlendMode==XR_ENVIRONMENT_BLEND_MODE_ADDITIVE,"caller-selected blend retained");
+  if(f->checkAck) {
+    check(f->expectedAck ? f->ackSession==s && f->ackTime==b->displayTime : !f->ackSession,
+          "ack scoped to real session and display time");
+    check(f->ackF8==f->expectedF8,"ack includes only submitted F8 pixels");
+  }
   f->endedTime=b->displayTime;f->endedLayers=b->layerCount;f->layerPointer=b->layers;f->endedBlend=b->environmentBlendMode;
   f->opened=false;return f->results[End];
 }
@@ -128,6 +136,33 @@ void noRender() {
     frame.shouldRender=true;RenderReady ready{mode!=1,mode!=2};
     check(t.core.end(frame,supplied(),ready)==XR_SUCCESS && t.fake.endedLayers==0 && !t.fake.layerPointer,"no-render/invalid pose/unready renderer closes zero layers");
   }
+}
+void frameAck() {
+  Fixture t; t.ready();
+  t.fake.checkAck=true; t.fake.expectedAck=true; t.fake.expectedF8=true;
+  t.core.setFrameAck([](void* context, XrSession handle, XrTime time, bool inEyes) noexcept {
+    auto& fake=*static_cast<Fake*>(context);
+    fake.ackSession=handle; fake.ackTime=time; fake.ackF8=inEyes;
+  }, &t.fake);
+  Frame frame;
+  check(t.core.openDeferred(999, 11, frame)==XR_SUCCESS && !t.fake.ackSession,"no ack at speculative open");
+  XrFrameWaitInfo wi{XR_TYPE_FRAME_WAIT_INFO};
+  XrFrameState fs{XR_TYPE_FRAME_STATE};
+  check(waitFrame(session,&wi,&fs)==XR_SUCCESS && t.core.beginDeferred(XR_SUCCESS,fs)==XR_SUCCESS,"deferred real begin");
+  check(t.core.end(frame,supplied(),{true,true,true})==XR_SUCCESS && t.fake.endedTime!=999 && !t.fake.ackSession,
+        "deferred ack uses real display time and expires");
+  t.fake.expectedF8=false; t.fake.render=false;
+  t.core.waitAndBegin(frame);
+  check(t.core.end(frame,supplied(),{true,true,true})==XR_SUCCESS && !t.fake.ackSession && !t.fake.endedLayers,
+        "no-render suppresses scene tag and expires ack");
+  t.fake.render=true; t.fake.expectedAck=false;
+  t.core.waitAndBegin(frame); t.stopping();
+  check(t.core.stop()==XR_SUCCESS && !t.fake.ackSession,"terminal drain does not acknowledge a frame");
+  event(XR_SESSION_STATE_IDLE); t.core.pollEvents(); t.ready();
+  t.fake.expectedAck=true; t.fake.expectedF8=true; t.fake.results[End]=XR_ERROR_RUNTIME_FAILURE;
+  t.core.waitAndBegin(frame);
+  check(t.core.end(frame,supplied(),{true,true,true})==XR_ERROR_RUNTIME_FAILURE && !t.fake.ackSession,
+        "failed xrEndFrame expires ack too");
 }
 void restart() {
   Fixture t;t.ready();Frame old;t.core.waitAndBegin(old);t.stopping();
@@ -223,6 +258,6 @@ static_assert(!std::is_copy_constructible_v<SessionState> && !std::is_move_const
 int main(int argc,char** argv) {
   if(argc==2 && !std::strcmp(argv[1],"--dry-run")) {std::puts("Would drive OpenXR lifecycle with injected dispatch; no runtime or files.");return 0;}
   if(argc!=2 || std::strcmp(argv[1],"--self-test")) {std::puts("usage: openxr_session_test --self-test | --dry-run");return 2;}
-  basic();noRender();restart();failureCases();positiveCodes();eventsAndOwners();
+  basic();noRender();frameAck();restart();failureCases();positiveCodes();eventsAndOwners();
   std::printf("openxr_session_test: %u checks, %u failures\n",checks,failures);return failures?1:0;
 }

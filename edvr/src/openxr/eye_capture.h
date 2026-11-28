@@ -41,13 +41,17 @@ class EyeCapture final {
                                  GpuWorkObserver* observer = nullptr,
                                  bool deferConsumer = false,
                                  TransferWallTimes* times = nullptr,
-                                 ProducerGpuTiming* producerTiming = nullptr);
+                                 ProducerGpuTiming* producerTiming = nullptr,
+                                 bool f8InPixels = false);
   // Deferred shared captures have no readable texture until this owner-only
   // operation succeeds. It never calls the producer. reset discards their
   // metadata; transfer retirement still drains any outstanding handoff.
   HRESULT completePending(GpuWorkObserver* observer = nullptr,
                           TransferWallTimes* times = nullptr);
   bool hasPending() const;
+  bool containsF8() const {
+    return (eyes_[0].captured && eyes_[0].f8) || (eyes_[1].captured && eyes_[1].f8);
+  }
 
   // Borrowed pointers: pixels remain immutable until reset, shutdown, or the
   // next capture of the same eye. The owner supplies once-per-frame ordering;
@@ -68,7 +72,8 @@ class EyeCapture final {
                                        const vr::VRTextureBounds_t* bounds,
                                        vr::EVRSubmitFlags flags, bool copyPixels,
                                        GpuWorkObserver* observer, bool deferConsumer,
-                                       TransferWallTimes* times, ProducerGpuTiming* producerTiming);
+                                        TransferWallTimes* times, ProducerGpuTiming* producerTiming,
+                                        bool f8InPixels);
   struct Eye {
     Microsoft::WRL::ComPtr<ID3D11Texture2D> copy;
     mutable Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> shaderViews[2];
@@ -76,6 +81,7 @@ class EyeCapture final {
     vr::EColorSpace colorSpace = vr::ColorSpace_Auto;
     bool captured = false;
     bool pending = false;
+    bool f8 = false; // provenance follows this eye through a deferred copy or buffer exchange
   } eyes_[2];
   Microsoft::WRL::ComPtr<ID3D11Device> device_;
   Microsoft::WRL::ComPtr<ID3D11DeviceContext> context_;

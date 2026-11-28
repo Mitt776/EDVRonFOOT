@@ -25,7 +25,7 @@ enum class Lifecycle { Uninitialized, Idle, Ready, Synchronized, Visible,
   Focused, Stopping, Ended, Exiting, LossPending, SessionLost,
   InstanceLossPending, InstanceLost, Failed };
 enum class FrameStatus { None, Open, NoRender, Discarded, SessionLossPending, Ended, Failed };
-struct RenderReady { bool poseValid = true, renderReady = true; };
+struct RenderReady { bool poseValid = true, renderReady = true, f8InEyes = false; };
 struct Frame {
   XrTime predictedDisplayTime = 0;
   XrDuration predictedDisplayPeriod = 0;
@@ -41,6 +41,8 @@ using UnhandledEventSink = void (*)(const XrEventDataBuffer&, void*) noexcept;
 // is not told whether the policy then acts on it. The buffer is borrowed for this call only; the observer must not
 // re-enter us.
 using EventObserver = void (*)(const XrEventDataBuffer&, void*) noexcept;
+// Metadata only. A null session expires the acknowledgment on this thread.
+using FrameAck = void (*)(void*, XrSession, XrTime, bool) noexcept;
 
 class SessionState {
  public:
@@ -74,6 +76,7 @@ class SessionState {
   void abandonAfterOwnerDestruction() { clear(); dispatch_ = {}; instance_ = XR_NULL_HANDLE; session_ = XR_NULL_HANDLE; }
   void setUnhandledEventSink(UnhandledEventSink sink, void* context) { eventSink_ = sink; eventContext_ = context; }
   void setEventObserver(EventObserver observer, void* context) { observer_ = observer; observerContext_ = context; }
+  void setFrameAck(FrameAck ack, void* context) { frameAck_ = ack; frameAckContext_ = context; }
 
   XrResult pollEvents(std::uint32_t budget = 8) {
     if (terminal_) return lastResult_;
@@ -238,7 +241,7 @@ class SessionState {
     const bool layers = frameShouldRender_ && !terminal_ && state_ != XR_SESSION_STATE_STOPPING &&
                         ready.poseValid && ready.renderReady;
     if (layers && supplied.layerCount && !supplied.layers) return XR_ERROR_VALIDATION_FAILURE;
-    const XrResult r = finish(supplied, layers);
+    const XrResult r = finish(supplied, layers, ready.f8InEyes);
     frame.shouldRender = false;
     frame.status = XR_FAILED(r) ? FrameStatus::Failed : terminal_ ? FrameStatus::SessionLossPending :
                    layers && supplied.layerCount ? FrameStatus::Ended : FrameStatus::NoRender;
@@ -288,6 +291,7 @@ class SessionState {
     lifecycle_ = Lifecycle::Uninitialized; state_ = XR_SESSION_STATE_UNKNOWN; lastResult_ = XR_SUCCESS;
     eventSink_ = nullptr; eventContext_ = nullptr;
     observer_ = nullptr; observerContext_ = nullptr;
+    frameAck_ = nullptr; frameAckContext_ = nullptr;
   }
   XrResult note(XrResult r) {
     if (r == XR_SESSION_LOSS_PENDING) {
@@ -305,11 +309,23 @@ class SessionState {
                  r == XR_ERROR_SESSION_LOST ? Lifecycle::SessionLost : Lifecycle::Failed;
     return r;
   }
-  XrResult finish(const XrFrameEndInfo& supplied, bool layers) {
+  XrResult finish(const XrFrameEndInfo& supplied, bool layers, bool f8InEyes = false) {
     XrFrameEndInfo info = supplied;
     info.type = XR_TYPE_FRAME_END_INFO; info.displayTime = frameTime_; info.environmentBlendMode = blend_;
     if (!layers) { info.next = nullptr; info.layerCount = 0; info.layers = nullptr; }
-    const XrResult r = dispatch_.endFrame(session_, &info);
+    XrResult r;
+    {
+      struct AckScope {
+        FrameAck ack; void* context;
+        ~AckScope() { if (ack) ack(context, XR_NULL_HANDLE, 0, false); }
+      } scope{frameAck_, frameAckContext_};
+      if (scope.ack) {
+        const bool live = !terminal_ && state_ != XR_SESSION_STATE_STOPPING;
+        scope.ack(scope.context, live ? session_ : XR_NULL_HANDLE, info.displayTime,
+                  live && info.layerCount != 0 && f8InEyes);
+      }
+      r = dispatch_.endFrame(session_, &info);
+    }
     clearFrame(); // An attempted end is never retried with different layers.
     if (XR_FAILED(r)) return fail(r);
     if (r != XR_SUCCESS && r != XR_SESSION_LOSS_PENDING) return fail(XR_ERROR_RUNTIME_FAILURE);
@@ -323,6 +339,8 @@ class SessionState {
   void* eventContext_ = nullptr;
   EventObserver observer_ = nullptr;
   void* observerContext_ = nullptr;
+  FrameAck frameAck_ = nullptr;
+  void* frameAckContext_ = nullptr;
   XrInstance instance_ = XR_NULL_HANDLE;
   XrSession session_ = XR_NULL_HANDLE;
   XrEnvironmentBlendMode blend_ = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;

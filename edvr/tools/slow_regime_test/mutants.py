@@ -210,7 +210,8 @@ ST_NOW = "    uint32_t holdNowMs() const { return active_ ? static_cast<uint32_t
 ST_DONE = "            done_ = true;\n"
 ST_ELAPSED = "        const uint64_t elapsed = nowMs >= armedMs_ ? nowMs - armedMs_ : 0;\n"
 # frame_boundary.h
-FB_HOLD = "      lastResult_ = session_.end(frame_, end, {geometryReady_, pixels});\n      sink_.holdEndFrame(); }\n    sink_.endFrameReturned("
+FB_END = "      lastResult_ = session_.end(frame_, end, {geometryReady_, pixels, pixels && !background && sink_.sceneContainsF8()});"
+FB_HOLD = FB_END + "\n      sink_.holdEndFrame(); }\n    sink_.endFrameReturned("
 FB_REPORT = "    sink_.endFrameReturned({sequence, endFrameMs_, lastPeriod_, shouldRender, pixels, background, turbo_, lastResult_});\n"
 FB_SHOULD = "    const bool shouldRender = frame_.shouldRender; // end() below clears it\n    const uint64_t sequence = frame_.sequence;\n"
 FB_EMPTYREPORT = "    sink_.endFrameReturned({sequence, ms, lastPeriod_, shouldRender, false, false, turbo_, r});\n"
@@ -320,7 +321,7 @@ MUTANTS = [
     M("episodes-summary-renamed", "P6", "episodes", [(EP_SUMHEAD, "\"native_end_frame_episode_summary,%s%s%sthreshold_periods=%.1f,")], "the summary has another name"),
     M("episodes-armed-changed", "P6", "episodes", [(EP_ARMED, "\"native_end_frame_episodes,armed=1,threshold_periods=%.1f,period=predicted_period,")], "the armed line names another period"),
     # ---- P7, P8: FrameBoundary -----------------------------------------------------------------------------------------------------------------
-    M("hold-after-the-timed-region", ("P8", "G1"), "boundary", [(FB_HOLD, "      lastResult_ = session_.end(frame_, end, {geometryReady_, pixels}); }\n    sink_.holdEndFrame();\n    sink_.endFrameReturned(")],
+    M("hold-after-the-timed-region", ("P8", "G1"), "boundary", [(FB_HOLD, FB_END + " }\n    sink_.holdEndFrame();\n    sink_.endFrameReturned(")],
       "the hold runs after the timed region, so xr_end_frame does not see it"),
     M("finish-reports-nothing", "P7", "boundary", [(FB_REPORT, "")], "finish() does not report the call"),
     M("report-should-render-false", "P7", "boundary", [(FB_SHOULD, "    const bool shouldRender = false;\n    const uint64_t sequence = frame_.sequence;\n")], "the vendor's answer is read after end() cleared it"),

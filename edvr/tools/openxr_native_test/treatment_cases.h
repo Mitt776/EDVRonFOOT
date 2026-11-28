@@ -82,7 +82,12 @@ extern "C" HRESULT WINAPI edvrAcquireNativeSharpen(const EdvrNativeSharpenReques
   using namespace edvr::openxr::test::treatment_fixture;
   *table={sizeof(*table),EDVR_NATIVE_SHARPEN_VERSION_1,&state,sharpen,invalidate,close};return S_OK;
 }
-extern "C" HRESULT WINAPI edvrAcquireNativeMenu(const EdvrNativeMenuRequest*,EdvrNativeMenuTable* table) {
+extern "C" HRESULT WINAPI edvrAcquireNativeMenu(const EdvrNativeMenuRequest* request,EdvrNativeMenuTable* table) {
+  // Model the old graphics provider: it rejects a newer handshake, so the
+  // client's unchanged v1 route still exercises all of these treatment cases.
+  if (!request || !table || request->size != sizeof(*request) || table->size != sizeof(*table) ||
+      request->version != EDVR_NATIVE_MENU_VERSION_1 || table->version != EDVR_NATIVE_MENU_VERSION_1)
+    return E_INVALIDARG;
   using namespace edvr::openxr::test::treatment_fixture;
   *table={sizeof(*table),EDVR_NATIVE_MENU_VERSION_1,&state,publish,menu,close};return S_OK;
 }

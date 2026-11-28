@@ -1,5 +1,5 @@
 #pragma once
-#include "../common/native_menu.h"
+#include "../common/native_f8_frame.h"
 #include "geometry_snapshot.h"
 #include "native_trace.h"
 #include <cstring>
@@ -16,13 +16,25 @@ class NativeMenuClient final {
     const auto entry = GetProcAddress(provider, "edvrAcquireNativeMenu");
     if (!entry || !owned(provider, entry)) return E_NOINTERFACE;
     EdvrNativeMenuRequest request{sizeof(request), EDVR_NATIVE_MENU_VERSION_1, device, generation};
-    EdvrNativeMenuTable candidate{sizeof(candidate), EDVR_NATIVE_MENU_VERSION_1};
-    const auto result = reinterpret_cast<decltype(&edvrAcquireNativeMenu)>(entry)(&request, &candidate);
+    EdvrNativeMenuTableV2 extended{{sizeof(extended), EDVR_NATIVE_MENU_VERSION_2}};
+    auto& candidate = extended.base;
+    const auto acquire = reinterpret_cast<decltype(&edvrAcquireNativeMenu)>(entry);
+    request.version = EDVR_NATIVE_MENU_VERSION_2;
+    auto result = acquire(&request, &candidate);
+    if (result == E_INVALIDARG || result == E_NOINTERFACE) {
+      request.version = EDVR_NATIVE_MENU_VERSION_1;
+      candidate = {sizeof(candidate), request.version};
+      result = acquire(&request, &candidate);
+    }
     if (result != S_OK) return FAILED(result) ? result : E_NOINTERFACE;
-    if (candidate.size != sizeof(candidate) || candidate.version != EDVR_NATIVE_MENU_VERSION_1 ||
+    const bool tagged = request.version == EDVR_NATIVE_MENU_VERSION_2;
+    if (candidate.size != (tagged ? sizeof(extended) : sizeof(candidate)) || candidate.version != request.version ||
         !candidate.context || !owned(provider, candidate.publishPose) ||
-        !owned(provider, candidate.treatEye) || !owned(provider, candidate.close)) return E_NOINTERFACE;
+        !owned(provider, candidate.treatEye) || !owned(provider, candidate.close) ||
+        (tagged && (!owned(provider, extended.treatEyeTagged) || !owned(provider, extended.frameAck)))) return E_NOINTERFACE;
     table_ = candidate;
+    treatEyeTagged_ = tagged ? extended.treatEyeTagged : nullptr;
+    frameAck_ = tagged ? extended.frameAck : nullptr;
     generation_ = generation;
     return S_OK;
   }
@@ -47,23 +59,28 @@ class NativeMenuClient final {
     return acquired() ? table_.publishPose(table_.context, nullptr, nullptr, nullptr, generation_, 0) : S_FALSE;
   }
   HRESULT treat(unsigned eye, ID3D11Texture2D* source, const vr::VRTextureBounds_t* bounds,
-      Microsoft::WRL::ComPtr<ID3D11Texture2D>& output, vr::VRTextureBounds_t& outputBounds) {
+      Microsoft::WRL::ComPtr<ID3D11Texture2D>& output, vr::VRTextureBounds_t& outputBounds, bool* f8 = nullptr) {
     output.Reset(); outputBounds = {};
+    if (f8) *f8 = false;
     if (!acquired()) return S_FALSE;
     const float box[4] = {bounds ? bounds->uMin : 0, bounds ? bounds->vMin : 0,
                          bounds ? bounds->uMax : 1, bounds ? bounds->vMax : 1};
     float outBox[4]{}; ID3D11Texture2D* raw = nullptr;
-    const auto result = table_.treatEye(table_.context, eye, source, box, &raw, outBox);
+    const auto result = treatEyeTagged_ ? treatEyeTagged_(table_.context, eye, source, box, &raw, outBox, f8)
+                                       : table_.treatEye(table_.context, eye, source, box, &raw, outBox);
     output.Attach(raw);
     if (result != S_OK) { output.Reset(); return result; }
     if (!output) return E_UNEXPECTED;
     outputBounds = {outBox[0], outBox[1], outBox[2], outBox[3]};
     return S_OK;
   }
+  void acknowledgeFrame(XrSession session, XrTime time, bool f8InEyes) {
+    if (frameAck_) frameAck_(table_.context, session, time, f8InEyes);
+  }
   HRESULT close() {
     if (!acquired()) return S_FALSE;
     const auto result = table_.close(table_.context);
-    if (SUCCEEDED(result)) table_ = {};
+    if (SUCCEEDED(result)) { table_ = {}; treatEyeTagged_ = nullptr; frameAck_ = nullptr; }
     return result;
   }
  private:
@@ -75,6 +92,8 @@ class NativeMenuClient final {
         && implementation == provider;
   }
   EdvrNativeMenuTable table_{};
+  EdvrNativeMenuTreatEyeTagged treatEyeTagged_ = nullptr;
+  EdvrNativeMenuFrameAck frameAck_ = nullptr;
   uint64_t generation_ = 0;
 };
 } // namespace edvr::openxr

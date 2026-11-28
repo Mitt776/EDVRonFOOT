@@ -21,12 +21,12 @@ EXPECTED = dict(enumerate((
 GAME = {'VR_InitInternal', 'VR_ShutdownInternal', 'VR_GetGenericInterface',
         'VR_IsInterfaceVersionValid', 'VR_GetInitToken'}
 
-# These are the ABI entry points consumed by the native OpenXR module from
-# the game-facing graphics proxy.  A native graphics image may export other
+# These are the required ABI entry points from the game-facing graphics proxy
+# for the native OpenXR module and the F8 consumer. A native graphics image may export other
 # D3D11 and diagnostic names too; this is the required provider subset.
 GRAPHICS_PROVIDER_EXPORTS = frozenset({
     'D3D11CreateDevice', 'D3D11CreateDeviceAndSwapChain',
-    'edvrAcquireNativeGraphics', 'edvrAcquireNativeMenu',
+    'edvrAcquireNativeGraphics', 'edvrAcquireNativeMenu', 'edvrQueryF8Frame',
     'edvrAcquireNativeTemporal', 'edvrAcquireNativeSharpen',
     'edvrAcquireNativeFrame', 'edvrAcquireNativeFss',
     'edvrAcquireNativeTiming',

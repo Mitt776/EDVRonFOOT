@@ -1246,7 +1246,7 @@ void sourcePins(const std::string& root) {
   if (host.empty() || boundary.empty() || session.empty() || perf.empty() || flag.empty() || flagHeader.empty() || bat.empty() || ini.empty()) return;
   const size_t none = std::string::npos;
   // FrameBoundary: the hold is INSIDE the timed scope, the report follows it; the empty ends are reported too.
-  const size_t scope = at(boundary, "{ SubmissionWallScope measured(&endFrameMs_);\n      lastResult_ = session_.end(frame_, end, {geometryReady_, pixels});\n      sink_.holdEndFrame(); }");
+  const size_t scope = at(boundary, "{ SubmissionWallScope measured(&endFrameMs_);\n      lastResult_ = session_.end(frame_, end, {geometryReady_, pixels, pixels && !background && sink_.sceneContainsF8()});\n      sink_.holdEndFrame(); }");
   const size_t report = at(boundary, "sink_.endFrameReturned({sequence, endFrameMs_, lastPeriod_, shouldRender, pixels, background, turbo_, lastResult_});");
   const size_t scene = at(boundary, "if (!background) sink_.sceneFinished(pixels, lastResult_);");
   check(scope != none && report != none && scene != none && scope < report && report < scene,

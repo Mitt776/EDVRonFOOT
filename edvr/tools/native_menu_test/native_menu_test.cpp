@@ -2,6 +2,7 @@
 #include "../../src/common/frame_flag.h"
 #include "../../src/common/parallel_projection_notice.h"
 #include "../../src/d3d11/menu_panel.h"
+#include "../../src/d3d11/f8_activity.h"
 #include "../../src/openxr/native_menu_client.h"
 #include "../../src/openxr/eye_capture.h"
 #include "../../src/openxr/immediate_executor.h"
@@ -24,6 +25,7 @@
 using Microsoft::WRL::ComPtr;
 
 #pragma comment(linker, "/EXPORT:edvrAcquireNativeMenu")
+#pragma comment(linker, "/EXPORT:edvrQueryF8Frame")
 
 class InlineExecutor final : public edvr::openxr::ImmediateExecutor {
  public: bool invoke(std::function<void()> callback) override { callback(); return true; }
@@ -281,6 +283,14 @@ int wmain(int argc, wchar_t** argv) {
     check(!nativeMenuEyePoses(heldEyes), "eye poses: none once the last session closed");
     edvr::openxr::NativeMenuClient client;
     check(client.acquire(GetModuleHandleW(nullptr), device.Get(), 31) == S_OK && nativeMenuActive(), "client acquire; session active");
+    const auto query = reinterpret_cast<PFN_edvrQueryF8Frame>(GetProcAddress(GetModuleHandleW(nullptr), EDVR_F8_QUERY_EXPORT));
+    if (!query) { check(false, "public F8 export"); return 1; }
+    const auto xrSession = reinterpret_cast<XrSession>(1);
+    const auto foreignSession = reinterpret_cast<XrSession>(2);
+    auto snapshot = [] { return EdvrF8Frame{sizeof(EdvrF8Frame), EDVR_F8_FRAME_V1}; };
+    auto frame = snapshot();
+    client.acknowledgeFrame(xrSession, 10, false);
+    check(!query(xrSession, 10, &frame), "F8 no confirmation before tracking pose");
     edvr::openxr::GeometryInput gi{}; gi.generation = 31; gi.sequence = 1;
     gi.viewFlags = XR_VIEW_STATE_ORIENTATION_VALID_BIT | XR_VIEW_STATE_POSITION_VALID_BIT;
     gi.headFlags = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_POSITION_VALID_BIT;
@@ -291,17 +301,53 @@ int wmain(int argc, wchar_t** argv) {
     gi.views[1].fov = {-atanf(1.1f), atanf(.9f), atanf(1.2f), -atanf(.8f)};
     edvr::publishMenuAnchor(head); edvr::setMenuVisible(1.f); edvr::menuPanelSetGeometry(geometry);
     check(client.publish(gi, 1) == S_OK && nativeMenuAvailable(), "client publish geometry");
+    const auto ack = [&](XrTime time, bool inEyes, uint32_t state, const char* name) {
+        client.acknowledgeFrame(xrSession, time, inEyes);
+        frame = snapshot();
+        check(query(xrSession, time, &frame) && frame.state == state && frame.generation && frame.revision &&
+              !frame.reserved && frame.session == xrSession && frame.displayTime == time, name);
+    };
+    bool nonF8 = true;
+    ComPtr<ID3D11Texture2D> nonF8Output; vr::VRTextureBounds_t nonF8Bounds{};
+    check(client.treat(0, source.Get(), nullptr, nonF8Output, nonF8Bounds, &nonF8) == S_OK && nonF8Output && !nonF8,
+          "non-F8 raster renders without a tag"); // last resident raster is the FPS readout
+    ack(11, nonF8, EDVR_F8_CLOSED, "visible FPS readout doesn't block");
+    const auto generation = frame.generation;
+    const auto closedRevision = frame.revision;
+    auto invalid = snapshot(); invalid.version++;
+    check(!query(xrSession, 11, &invalid) && !query(foreignSession, 11, &frame) && !query(xrSession, 10, &frame),
+          "wrong version, session, and display time rejected");
+    invalid = snapshot(); invalid.size--;
+    check(!query(xrSession, 11, &invalid) && !query(xrSession, 11, nullptr), "wrong buffer size and null rejected");
+    unsigned otherThread = 1;
+    std::thread other([&] { auto out = snapshot(); otherThread = query(xrSession, 11, &out); }); other.join();
+    check(!otherThread, "snapshot only visible on xrEndFrame thread");
+    client.acknowledgeFrame(XR_NULL_HANDLE, 0, false);
+    check(!query(xrSession, 11, &frame), "completed frame expires");
+    edvr::f8Activity.update(true, 0.f);
+    ack(12, false, EDVR_F8_BLOCKING, "F8 blocks from logical open before drawing");
+    check(frame.revision == closedRevision + 1, "opening increments revision");
+    const auto openedRevision = frame.revision;
+    content.f8 = true;
+    edvr::menuPanelSubmit(content);
+    ready = false;
+    for (unsigned ms = 0; ms < 3000 && !ready; ms += 5) { ready = edvr::menuPanelWorkerReadyForTest(); if (!ready) Sleep(5); }
+    check(ready, "F8 raster ready"); edvr::menuPanelTick(device.Get());
     ComPtr<ID3D11Texture2D> clientLeft, clientRight; vr::VRTextureBounds_t leftBounds{}, rightBounds{};
-    check(client.treat(0, source.Get(), nullptr, clientLeft, leftBounds) == S_OK && clientLeft, "client treat left");
-    check(client.treat(1, source.Get(), nullptr, clientRight, rightBounds) == S_OK && clientRight, "client treat right");
-    InlineExecutor executor; edvr::openxr::EyeCapture capture;
+    bool leftF8 = false, rightF8 = false;
+    check(client.treat(0, source.Get(), nullptr, clientLeft, leftBounds, &leftF8) == S_OK && clientLeft && leftF8, "client treat left, F8 provenance");
+    check(client.treat(1, source.Get(), nullptr, clientRight, rightBounds, &rightF8) == S_OK && clientRight && rightF8, "client treat right, F8 provenance");
+    InlineExecutor executor; edvr::openxr::EyeCapture capture, replay;
     check(capture.initializeShared(device.Get(), foreign.Get(), &executor) == S_OK, "shared capture initialize");
     vr::Texture_t clientTexture{clientLeft.Get(), vr::API_DirectX, vr::ColorSpace_Auto};
     vr::VRTextureBounds_t captureLeftBounds{leftBounds.uMin,leftBounds.vMin,leftBounds.uMax,leftBounds.vMax};
     vr::VRTextureBounds_t captureRightBounds{rightBounds.uMin,rightBounds.vMin,rightBounds.uMax,rightBounds.vMax};
-    check(clientLeft && capture.capture(vr::Eye_Left, &clientTexture, &captureLeftBounds) == vr::VRCompositorError_None, "shared capture left");
+    check(clientLeft && capture.capture(vr::Eye_Left, &clientTexture, &captureLeftBounds, vr::Submit_Default, true,
+          nullptr, true, nullptr, nullptr, leftF8) == vr::VRCompositorError_None && !capture.containsF8(), "shared deferred capture left pending");
     clientTexture.handle = clientRight.Get();
-    check(clientRight && capture.capture(vr::Eye_Right, &clientTexture, &captureRightBounds) == vr::VRCompositorError_None, "shared capture right");
+    check(clientRight && capture.capture(vr::Eye_Right, &clientTexture, &captureRightBounds, vr::Submit_Default, true,
+          nullptr, true, nullptr, nullptr, rightF8) == vr::VRCompositorError_None, "shared deferred capture right");
+    check(capture.completePending() == S_OK && capture.containsF8(), "completed shared pair retains F8 provenance");
     std::vector<UINT> consumerLeft, consumerRight;
     check(capture.texture(vr::Eye_Left) && readPixels(foreign.Get(), foreignContext.Get(), capture.texture(vr::Eye_Left), consumerLeft), "read shared left");
     check(capture.texture(vr::Eye_Right) && readPixels(foreign.Get(), foreignContext.Get(), capture.texture(vr::Eye_Right), consumerRight), "read shared right");
@@ -309,8 +355,58 @@ int wmain(int argc, wchar_t** argv) {
     check(readPixels(device.Get(), context.Get(), clientLeft.Get(), expectedLeft), "read client left");
     check(readPixels(device.Get(), context.Get(), clientRight.Get(), expectedRight), "read client right");
     check(consumerLeft == expectedLeft && consumerRight == expectedRight, "shared pixels exact");
+    edvr::f8Activity.update(false, .01f);
+    ack(13, false, EDVR_F8_BLOCKING, "F8 blocks through the last nonzero alpha");
+    check(frame.revision == openedRevision, "fade does not change blocking revision");
+    edvr::f8Activity.update(false, 0.f);
+    check(replay.initializeShared(device.Get(), foreign.Get(), &executor) == S_OK && capture.exchangeBuffers(replay),
+          "retain captured pair for replay");
+    check(replay.containsF8() && !capture.containsF8(), "F8 metadata moves with retained eyes");
+    ack(14, replay.containsF8(), EDVR_F8_BLOCKING, "old pair with F8 still blocks after fade");
+    check(frame.revision > openedRevision, "fade completion advances revision despite replay");
+    const auto replayRevision = frame.revision;
+    edvr::MenuContent toast = content;
+    toast.f8 = false;
+    std::strcpy(toast.lines[0].left, "Toast");
+    edvr::menuPanelSubmit(toast);
+    bool pendingToastF8 = true;
+    check(client.treat(0, source.Get(), nullptr, nonF8Output, nonF8Bounds, &pendingToastF8) == S_FALSE &&
+          !nonF8Output && !pendingToastF8,
+          "pending toast does not draw the old F8 raster");
+    ready = false;
+    for (unsigned ms = 0; ms < 3000 && !ready; ms += 5) { ready = edvr::menuPanelWorkerReadyForTest(); if (!ready) Sleep(5); }
+    check(ready, "toast raster ready"); edvr::menuPanelTick(device.Get());
+    check(client.treat(0, source.Get(), nullptr, nonF8Output, nonF8Bounds, &pendingToastF8) == S_OK && !pendingToastF8,
+          "uploaded toast renders without an F8 tag");
+    ack(15, pendingToastF8, EDVR_F8_CLOSED, "fresh pair with only toast releases blocking");
+    check(frame.revision > replayRevision, "effective replay-to-fresh transition advances revision");
+    const auto freshRevision = frame.revision;
+    edvr::f8Activity.update(true, 0.f);
+    edvr::f8Activity.update(false, 0.f);
+    ack(16, false, EDVR_F8_CLOSED, "both unpolled toggle edges are counted");
+    check(frame.revision == freshRevision + 2 && frame.generation == generation, "toggle revision gap and stable session generation");
+    ack(17, true, EDVR_F8_BLOCKING, "enter replay of a pair with F8");
+    check(frame.revision == freshRevision + 3, "closed-to-replay transition advances revision");
+    check(client.invalidate() == S_OK && !query(xrSession, 17, &frame), "pose invalidation expires active snapshot");
+    client.acknowledgeFrame(xrSession, 18, false);
+    check(!query(xrSession, 18, &frame), "no pose and no retained F8 image cannot confirm a frame");
+    ack(19, replay.containsF8(), EDVR_F8_BLOCKING, "retained F8 image confirms blocking without a pose");
+    check(client.publish(gi, 1) == S_OK && !query(xrSession, 17, &frame), "republish doesn't revive stale snapshot");
+    edvr::f8Activity.update(true, 0.f);
+    ack(20, false, EDVR_F8_BLOCKING, "an open menu blocks independently of the eye image");
+    edvr::f8Activity.update(false, 0.f); // menuTick disables the menu without a fade on terminal fault
+    ack(21, replay.containsF8(), EDVR_F8_BLOCKING, "a retained F8 image still blocks after the menu is disabled");
+    ack(22, false, EDVR_F8_CLOSED, "a fresh frame after the menu is disabled releases blocking");
+    check(replay.shutdownShared() == S_OK, "replay capture shutdown"); replay.shutdown();
     check(capture.shutdownShared() == S_OK, "shared capture shutdown"); capture.shutdown();
-    check(client.close() == S_OK, "client close");
+    check(client.close() == S_OK && !query(xrSession, 22, &frame), "client close expires snapshot");
+    check(client.acquire(GetModuleHandleW(nullptr), device.Get(), 32) == S_OK && client.publish(gi, 1) == S_OK,
+          "F8 provider reacquires after close");
+    check(!query(xrSession, 22, &frame), "new owner cannot confirm stale frame");
+    ack(22, false, EDVR_F8_CLOSED, "recycled XR handle/time can only see the new acknowledgment");
+    check(frame.generation != generation, "recycled handle changes generation");
+    check(client.close() == S_OK, "reacquired F8 provider closes");
+    content.f8 = false;
 
     // Parallel-projection latch across menu sessions (parallel_projection_notice.h, SessionLatch), driven by the same session identity and
     // held poses the graphics tick uses. Four cycles, each an acquire, its poses and a close. A checked or suppressed state must not reach
