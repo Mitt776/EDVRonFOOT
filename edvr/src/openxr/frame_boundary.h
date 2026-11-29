@@ -42,6 +42,7 @@ struct FrameSink {
   // frame pacing with zero layers until a complete good pair is available.
   virtual bool sceneLayerAvailable() const { return true; }
   virtual void sceneFinished(bool, XrResult) {}
+  virtual bool sceneContainsF8() const { return false; }
   virtual XrResult composeBackground(XrCompositionLayerProjection&) {
     return XR_ERROR_FUNCTION_UNSUPPORTED;
   }
@@ -285,7 +286,7 @@ class FrameBoundary final {
     const bool shouldRender = frame_.shouldRender; // end() below clears it
     const uint64_t sequence = frame_.sequence;
     { SubmissionWallScope measured(&endFrameMs_);
-      lastResult_ = session_.end(frame_, end, {geometryReady_, pixels});
+      lastResult_ = session_.end(frame_, end, {geometryReady_, pixels, pixels && !background && sink_.sceneContainsF8()});
       sink_.holdEndFrame(); }
     sink_.endFrameReturned({sequence, endFrameMs_, lastPeriod_, shouldRender, pixels, background, turbo_, lastResult_});
     if (!background) sink_.sceneFinished(pixels, lastResult_);

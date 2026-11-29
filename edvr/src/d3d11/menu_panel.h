@@ -42,7 +42,7 @@ void menuPanelFrustum(int eye, uint32_t w, uint32_t h, float tans[4]);
 void menuPanelSetNativeFrustum(const float tans[4]);
 void menuPanelClearNativeFrustum();
 void* menuPanelCompositeNative(ID3D11Texture2D* src, int eye, const float* bounds,
-                               const float xf[12]);
+                                const float xf[12], bool* f8 = nullptr);
 struct MenuGeometry;
 // EDVRonFOOT: the same composite for any premultiplied sheet -- the on-foot
 // HUD's and menus' copies of the game's interface panels (on_foot_hud.h).
@@ -124,6 +124,7 @@ constexpr int kMenuMaxGraphs = 2;
 // Everything the panel shows, as text. The model builds one of these on
 // every change; the raster lays it out.
 struct MenuContent {
+    bool f8 = false; // provenance of this raster, even while a newer raster is pending
     // A one-line FPS readout drawn at the top of the menu card when the user
     // has locked the overlay to the menu, so both are visible for A/B testing.
     char     overlayLine[120];

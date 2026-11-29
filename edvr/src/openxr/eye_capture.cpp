@@ -103,6 +103,7 @@ void EyeCapture::reset() {
     e.colorSpace = vr::ColorSpace_Auto;
     e.captured = false;
     e.pending = false;
+    e.f8 = false;
   }
 }
 
@@ -157,7 +158,7 @@ vr::EVRCompositorError EyeCapture::captureShared(
     vr::EVREye eye, const vr::Texture_t* texture,
     const vr::VRTextureBounds_t* bounds, vr::EVRSubmitFlags flags,
     bool copyPixels, GpuWorkObserver* observer, bool deferConsumer,
-    TransferWallTimes* times, ProducerGpuTiming* producerTiming) {
+    TransferWallTimes* times, ProducerGpuTiming* producerTiming, bool f8InPixels) {
   if (!sharedInitialized_ || sharedOwner_ != std::this_thread::get_id() ||
       !sharedProducer_ || !sharedConsumer_ || !sharedExecutor_)
     return vr::VRCompositorError_InvalidTexture;
@@ -211,6 +212,7 @@ vr::EVRCompositorError EyeCapture::captureShared(
       eyes_[index].colorSpace = texture->eColorSpace;
       eyes_[index].captured = false;
       eyes_[index].pending = true;
+      eyes_[index].f8 = f8InPixels;
       return vr::VRCompositorError_None;
     }
     ID3D11Texture2D* output = nullptr;
@@ -222,6 +224,7 @@ vr::EVRCompositorError EyeCapture::captureShared(
     eyes_[index].bounds = b;
     eyes_[index].colorSpace = texture->eColorSpace;
     eyes_[index].captured = true;
+    eyes_[index].f8 = f8InPixels;
     return vr::VRCompositorError_None;
   } catch (...) {
     return vr::VRCompositorError_InvalidTexture;
@@ -232,8 +235,8 @@ vr::EVRCompositorError EyeCapture::capture(vr::EVREye eye, const vr::Texture_t* 
                                             const vr::VRTextureBounds_t* bounds,
                                             vr::EVRSubmitFlags flags, bool copyPixels,
                                             GpuWorkObserver* observer, bool deferConsumer,
-                                            TransferWallTimes* times, ProducerGpuTiming* producerTiming) {
-  if (sharedInitialized_) return captureShared(eye, texture, bounds, flags, copyPixels, observer, deferConsumer, times, producerTiming);
+                                            TransferWallTimes* times, ProducerGpuTiming* producerTiming, bool f8InPixels) {
+  if (sharedInitialized_) return captureShared(eye, texture, bounds, flags, copyPixels, observer, deferConsumer, times, producerTiming, f8InPixels);
   if (deferConsumer) return vr::VRCompositorError_InvalidTexture;
   if (!initialized_ || !device_ || !context_) return vr::VRCompositorError_InvalidTexture;
   if (!validEye(eye) || !texture || !texture->handle || flags != vr::Submit_Default ||
@@ -290,6 +293,7 @@ vr::EVRCompositorError EyeCapture::capture(vr::EVREye eye, const vr::Texture_t* 
   dst.bounds = b;
   dst.colorSpace = texture->eColorSpace;
   dst.captured = true;
+  dst.f8 = f8InPixels;
   return vr::VRCompositorError_None;
 }
 

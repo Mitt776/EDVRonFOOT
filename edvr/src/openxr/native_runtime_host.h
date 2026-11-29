@@ -1746,7 +1746,7 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
   vr::EVRCompositorError finishCapturedEye(vr::EVREye eye,ID3D11Texture2D* submittedSource,
       const vr::VRTextureBounds_t* bounds,const Microsoft::WRL::ComPtr<ID3D11Texture2D>& temporalOutput,
       const vr::VRTextureBounds_t& temporalBounds,const Microsoft::WRL::ComPtr<ID3D11Texture2D>& healed,
-      Microsoft::WRL::ComPtr<ID3D11Texture2D>& selected,vr::VRTextureBounds_t& selectedBounds,bool& menuTreated) {
+       Microsoft::WRL::ComPtr<ID3D11Texture2D>& selected,vr::VRTextureBounds_t& selectedBounds,bool& menuTreated,bool& f8InPixels) {
     const auto sequence=activeFrameSequence;
     Microsoft::WRL::ComPtr<ID3D11Texture2D> treated;
     vr::VRTextureBounds_t treatedBounds{};
@@ -1821,7 +1821,7 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
       menuGeometry.views[0]=frameContentViews[0];menuGeometry.views[1]=frameContentViews[1];
       if(frameGeometryAvailable&&menu.publish(menuGeometry,poses.read().originGeneration)==S_OK) {
         ++menuPosePublications;
-        treatment=menu.treat(unsigned(eye),menuSource,menuBounds,treated,treatedBounds);
+        treatment=menu.treat(unsigned(eye),menuSource,menuBounds,treated,treatedBounds,&f8InPixels);
       }
       const auto menuClockEnd=QueryPerformanceCounter(&menuEnded);
       if(menuClock&&menuClockEnd) timingFrame.menuMs[unsigned(eye)]=elapsedMs(menuBegan,menuEnded);
@@ -1893,6 +1893,7 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
     Microsoft::WRL::ComPtr<ID3D11Texture2D> treated,temporalOutput,deferredTreated;
     vr::VRTextureBounds_t treatedBounds{},temporalBounds{},deferredTreatedBounds{};
     bool menuTreated=false,deferred=false,finishingDeferred=false,deferredMenuTreated=false;
+    bool f8InPixels=false,deferredF8InPixels=false;
     LARGE_INTEGER dispatchBegan{},dispatchEnded{},workBegan{},workEnded{};
     // Always measured, not only while the 30 s window has room (submitStats.full()): the end-frame episodes and the
     // slow-regime detector attribute every frame's time (end_frame_episodes.h, slow_regime.h), and a frame that
@@ -1955,12 +1956,12 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
         if(deferredEye.sequence!=sequence)deferredEye={};
         else {
           r=finishCapturedEye(deferredEye.eye,deferredEye.submittedSource.Get(),deferredEye.hasBounds?&deferredEye.bounds:nullptr,
-            deferredEye.temporalOutput,deferredEye.temporalBounds,deferredHealed,deferredTreated,deferredTreatedBounds,deferredMenuTreated);
+             deferredEye.temporalOutput,deferredEye.temporalBounds,deferredHealed,deferredTreated,deferredTreatedBounds,deferredMenuTreated,deferredF8InPixels);
           if(r!=vr::VRCompositorError_None){deferredEye={};break;}
           finishingDeferred=true;timingInvalidate();
         }
       }
-      r=finishCapturedEye(eye,submittedSource.Get(),bounds,temporalOutput,temporalBounds,healed,treated,treatedBounds,menuTreated);
+       r=finishCapturedEye(eye,submittedSource.Get(),bounds,temporalOutput,temporalBounds,healed,treated,treatedBounds,menuTreated,f8InPixels);
       } while(false);
       if(appOpened && !timing.applicationSegment(timingSequence,false)) timingInvalidate();
       if(timingGpuBegun[unsigned(eye)] &&
@@ -1997,13 +1998,14 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
       auto deferredR=vr::VRCompositorError_InvalidTexture;
       if(separateGraphics()) {
         pollDeviceTiming();
-        deferredR=captured.capture(deferredEye.eye,&deferredProcessed,&deferredTreatedBounds,deferredEye.flags,true,
-          nullptr,true,nullptr,&producerTiming);
-        r=captured.capture(eye,selected,region,flags,true,
-          nullptr,true,&transferWall,&producerTiming);
-      } else if(!graphicsCalls.invoke([&]{
-          deferredR=captured.capture(deferredEye.eye,&deferredProcessed,&deferredTreatedBounds,deferredEye.flags,true);
-          r=captured.capture(eye,selected,region,flags,true);
+         deferredR=captured.capture(deferredEye.eye,&deferredProcessed,&deferredTreatedBounds,deferredEye.flags,true,
+           nullptr,true,nullptr,&producerTiming,deferredF8InPixels);
+         r=captured.capture(eye,selected,region,flags,true,
+           nullptr,true,&transferWall,&producerTiming,f8InPixels);
+       } else if(!graphicsCalls.invoke([&]{
+           deferredR=captured.capture(deferredEye.eye,&deferredProcessed,&deferredTreatedBounds,deferredEye.flags,true,
+             nullptr,false,nullptr,nullptr,deferredF8InPixels);
+           r=captured.capture(eye,selected,region,flags,true,nullptr,false,nullptr,nullptr,f8InPixels);
         })) { timingInvalidate(); deferredEye={}; return vr::VRCompositorError_InvalidTexture; }
       const auto transferClockEnd=QueryPerformanceCounter(&transferEnded);
       if(transferClock&&transferClockEnd) timingFrame.transferMs[unsigned(eye)]=elapsedMs(transferBegan,transferEnded);
@@ -2020,10 +2022,10 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
     }
     if(separateGraphics()) {
       pollDeviceTiming();
-      r=captured.capture(eye,selected,region,flags,true,
-        nullptr,true,&transferWall,&producerTiming);
-    }
-    else if(!graphicsCalls.invoke([&]{r=captured.capture(eye,selected,region,flags,true);})) { timingInvalidate(); return vr::VRCompositorError_InvalidTexture; }
+       r=captured.capture(eye,selected,region,flags,true,
+         nullptr,true,&transferWall,&producerTiming,f8InPixels);
+     }
+     else if(!graphicsCalls.invoke([&]{r=captured.capture(eye,selected,region,flags,true,nullptr,false,nullptr,nullptr,f8InPixels);})) { timingInvalidate(); return vr::VRCompositorError_InvalidTexture; }
     const auto transferClockEnd=QueryPerformanceCounter(&transferEnded);
     if(transferClock&&transferClockEnd) timingFrame.transferMs[unsigned(eye)]=elapsedMs(transferBegan,transferEnded);
     if(r==vr::VRCompositorError_None&&menuTreated&&menuEyes[unsigned(eye)]++==0)
@@ -2351,6 +2353,9 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
     return !frameWithheld || (featureFrame.resubmitEnabled && previousPairValid && previousSpace==frameSpace &&
       previousReference==poses.read().originGeneration);
   }
+  bool sceneContainsF8() const override {
+    return (frameWithheld ? previousPair : captured).containsF8();
+  }
   void sceneFinished(bool pixels,XrResult result) override {
     if(result!=XR_SUCCESS){previousPairValid=false;return;}
     if(frameWithheld) {if(pixels)++replayedPairs;else ++emptyWithholds;return;}
@@ -2645,6 +2650,7 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
     return true;
   }
   bool close() {
+    state.setFrameAck(nullptr,nullptr); // draining a retiring XR owner cannot confirm a new frame
     clearOverlapHandoff();
     // A pacer wait kicked by the last frame's finish() must not be left
     // running past this point: stop() below joins the FramePacer thread, and
@@ -3021,6 +3027,9 @@ class NativeRuntimeHost : public SystemSource, public FrameSink, public Composit
         nativeTracePrintf("native_menu,acquire_failure=%08lx\n",(unsigned long)acquired);return false;
       }
       nativeTracePuts("native_menu,provider_acquired=1");
+      state.setFrameAck([](void* client, XrSession session, XrTime time, bool containsF8) noexcept {
+        static_cast<NativeMenuClient*>(client)->acknowledgeFrame(session,time,containsF8);
+      }, &menu);
       acquired=E_FAIL;
       if(!graphicsCalls.invoke([&]{acquired=temporal.acquire(options.graphicsProvider,externalDevice,runtimeGeneration);})||acquired!=S_OK) {
         nativeTracePrintf("native_temporal,acquire_failure=%08lx\n",(unsigned long)acquired);return false;

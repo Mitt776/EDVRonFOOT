@@ -1,5 +1,6 @@
 #include "temporal_shader_bytecode.h"
 #include "menu_panel.h"
+#include "f8_activity.h"
 #include "flat_compute_readback.h"
 #include "graphics_runtime.h"
 #include "../common/runtime_profile.h"
@@ -102,6 +103,7 @@ struct Raster {
     std::vector<uint8_t> rgba;   // premultiplied
     int      w = 0, h = 0;
     float    angularWidthDeg = 0.0f;
+    bool     f8 = false;
     std::vector<LineRect> lines;
     float    cardFrac = 1.0f;    // how much of the width the menu card spans
     int      popupScrollMax = 0; // line-steps the tooltip's body can be scrolled
@@ -840,6 +842,7 @@ bool rasterise(const MenuContent& c, Raster& out) {
     out.w = W;
     out.h = H;
     out.angularWidthDeg = c.angularWidthDeg;
+    out.f8 = c.f8;
     out.rgba.resize(static_cast<size_t>(W) * H * 4);
     for (int y = 0; y < H; ++y) {
         const uint32_t* cr = colour.bits + static_cast<size_t>(y) * W;
@@ -949,6 +952,7 @@ ID3D11ShaderResourceView* g_panelSrv = nullptr;
 ID3D11Device*             g_panelDevice = nullptr; // borrowed while g_panelTex holds its device
 int                       g_panelW = 0, g_panelH = 0;
 std::atomic<float>        g_panelAspect{0.0f};
+bool                      g_panelF8 = false; // same producer as the live texture
 std::atomic<float>        g_panelWidthDeg{0.0f};
 
 ID3D11ComputeShader* g_cs = nullptr;
@@ -1454,13 +1458,16 @@ void* compositeSheet(void* srcTex, int eye, const float* bounds, const float* xf
 // The settings menu's raster through the sheet pass: its geometry, its live
 // texture, its aspect read once.
 void* compositeInner(void* srcTex, int eye, const float* bounds, const float* xf,
-                     bool flat = false) {
+                     bool flat = false, bool* f8 = nullptr) {
     MenuGeometry g;
     {
         std::lock_guard<std::mutex> lock(g_geomMutex);
         g = g_geom;
     }
     if (!(g.alpha > 0.0f) || !g_panelSrv || g_panelW <= 0 || g_panelH <= 0) return nullptr;
+    // A toast or readout can become visible before its raster is uploaded.
+    // Do not composite the previous F8 bitmap with the new panel's geometry.
+    if (!flat && g_panelF8 && !(f8Activity.read() & 1u)) return nullptr;
     if (g.overlayRaster) {
         // The menu tick publishes geometry before it can upload the worker's
         // finished raster. Use the width belonging to the texture that is
@@ -1470,7 +1477,9 @@ void* compositeInner(void* srcTex, int eye, const float* bounds, const float* xf
         if (!(widthDeg > 0.0f) || !(g.dist > 0.0f)) return nullptr;
         g.halfW = g.dist * tanf(widthDeg * 0.5f * 0.0174532925f);
     }
-    return compositeSheet(srcTex, eye, bounds, xf, flat, g, g_panelSrv, g_panelAspect.load(), g_eye, true);
+    auto* out = compositeSheet(srcTex, eye, bounds, xf, flat, g, g_panelSrv, g_panelAspect.load(), g_eye, true);
+    if (out && f8) *f8 = g_panelF8;
+    return out;
 }
 
 }  // namespace
@@ -1499,10 +1508,11 @@ void menuPanelFrustum(int eye, uint32_t w, uint32_t h, float tans[4]) {
 
 void menuPanelSetNativeFrustum(const float tans[4]) { if (tans) { memcpy(g_nativeTans,tans,sizeof(g_nativeTans)); g_nativeFrustum=true; } }
 void menuPanelClearNativeFrustum() { g_nativeFrustum=false; }
-void* menuPanelCompositeNative(ID3D11Texture2D* src, int eye, const float* bounds, const float xf[12]) {
+void* menuPanelCompositeNative(ID3D11Texture2D* src, int eye, const float* bounds, const float xf[12], bool* f8) {
+    if (f8) *f8 = false;
     if (graphicsRuntimeDisabled() || !src || !xf || eye < 0 || eye > 1) return nullptr;
     void* out = nullptr;
-    guardedBudget(g_budget, [&] { out = compositeInner(src, eye, bounds, xf); });
+    guardedBudget(g_budget, [&] { out = compositeInner(src, eye, bounds, xf, false, f8); });
     return out;
 }
 void* menuPanelCompositeSheet(int layer, ID3D11Texture2D* src, int eye, const float* bounds, const float xf[12],
@@ -1684,6 +1694,7 @@ void menuPanelTick(ID3D11Device* dev) {
         ctx->UpdateSubresource(g_panelTex, 0, nullptr, r.rgba.data(),
                                static_cast<UINT>(r.w) * 4, 0);
         ctx->Release();
+        g_panelF8 = r.f8;
         perfMonitorNoteEvent(kEvRaster);
         g_panelAspect.store(static_cast<float>(r.h) / static_cast<float>(r.w));
         g_panelWidthDeg.store(r.angularWidthDeg);

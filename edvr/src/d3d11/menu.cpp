@@ -43,6 +43,7 @@
 #include "menu_keys.h"
 #include "menu_panel.h"
 #include "native_menu.h"
+#include "f8_activity.h"
 #include "native_render_labels.h"
 #include "vr_runtime.h"
 #include "menu_schema.h"
@@ -3775,6 +3776,7 @@ void openMenu(uint64_t now) {
     s.captureEntry = -1;
     s.noteUntilMs = 0;
     s.open = true;
+    f8Activity.update(true, s.alpha);
     s.openedMs = now;
     s.lastInputMs = now;
     s.highlightSinceMs = now;
@@ -3796,6 +3798,7 @@ void closeMenu(const char* why) {
     g_held.flush(EditFlush::Close);   // a held edit is written now, open or not: a close is never the end of an edit
     if (!s.open) return;
     s.open = false;
+    if (!runtimeFlatProfile()) f8Activity.update(false, s.alpha);
     cancelEdit();
     endCapture();
     s.resetArmedEntry = -1;
@@ -4187,6 +4190,7 @@ void menuTick(ID3D11Device* dev) {
             lastNativeRevision = nativeRevision;
             closeMenu("native tracking origin or availability changed");
             s.alpha = 0.0f;
+            f8Activity.update(s.open, s.alpha);
         }
         const uint64_t now = nowMs();
         const uint64_t dt = s.lastTickMs ? now - s.lastTickMs : 0;
@@ -4437,6 +4441,7 @@ void menuTick(ID3D11Device* dev) {
             if (s.alpha < target) s.alpha = s.alpha + rate > target ? target : s.alpha + rate;
             else if (s.alpha > target) s.alpha = s.alpha - rate < target ? target : s.alpha - rate;
         }
+        f8Activity.update(s.open, s.alpha);
 
         // Toasts, when the menu is down; the overlay when nothing else is up.
         if (!s.open && s.alpha <= 0.0f) {
@@ -4543,6 +4548,7 @@ void menuTick(ID3D11Device* dev) {
                 s.contentDirty = false;
                 MenuContent c;
                 buildContent(c);
+                c.f8 = true;
                 menuPanelSubmit(c);
             }
         }
@@ -4574,10 +4580,12 @@ void menuTick(ID3D11Device* dev) {
         inputGateSetPrivate(false);
         hotkeysSuspend(false);
         setMenuVisible(0.0f);
+        f8Activity.update(false, 0.0f);
     }
 }
 
 void menuShutdown() {
+    f8Activity.update(false, 0.0f);
     inputGateSetPrivate(false);
     hotkeysSuspend(false);
     setMenuVisible(0.0f);
