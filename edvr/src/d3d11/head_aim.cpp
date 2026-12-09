@@ -2,6 +2,7 @@
 #include "head_aim.h"
 #include "head_aim_core.h"
 #include "journal_watch.h"
+#include "oculus_route.h"
 #include "on_foot_hud.h"
 #include "../common/config.h"
 #include "../common/head_aim_signal.h"
@@ -20,24 +21,13 @@ namespace edvr {
 
 namespace {
 
-// ---- 334925: the entries, what they must point at, and the bytes there ----------------------------------------------------------------------------
-constexpr uintptr_t kSlotAngle1 = 0x5206B58, kAngle1 = 0x1A45930;   // HMC vf+0xB0
-constexpr uintptr_t kSlotAngle2 = 0x5206B70, kAngle2 = 0x1A49040;   // HMC vf+0xC8
-constexpr uintptr_t kSlotEyeMatrix = 0x5200058, kEyeMatrix = 0xF893D0;   // the character eye's vf+0x20
-constexpr uintptr_t kCameraCall = 0x10743C2, kCameraReturn = 0x10743CB;   // mov rdx,[rax]; mov rcx,rax; call [rdx+0x20]
-constexpr uintptr_t kEyeToHmc = 0xD0;   // [eye - 0x58 + 0x128]
-constexpr uintptr_t kEyeTable = 0x5200038, kHmcTable = 0x5206AA8;   // what the eye's and the HMC's first quadword must be
-const uint8_t kAngle1Bytes[] = {0xF3, 0x0F, 0x10, 0x81, 0xF0, 0x06, 0x00, 0x00, 0xF3, 0x0F, 0x5C, 0x81, 0x10, 0x07, 0x00, 0x00, 0xC3};
-const uint8_t kAngle2Bytes[] = {0xF3, 0x0F, 0x10, 0x81, 0x0C, 0x07, 0x00, 0x00, 0xF3, 0x0F, 0x58, 0x81, 0xFC, 0x06, 0x00, 0x00, 0xC3};
-const uint8_t kEyeMatrixBytes[] = {0x48, 0x8D, 0x81, 0x68, 0x02, 0x00, 0x00, 0xC3};
-const uint8_t kCameraCallBytes[] = {0x48, 0x8B, 0x10, 0x48, 0x8B, 0xC8, 0xFF, 0x52, 0x20};
 // A latch older than this is not the frame the game is building: the getters hand the angle on untouched.
 constexpr uint64_t kLatchFreshMs = 250;
 
 using Getter = float (*)(void*);
 using EyeMatrix = void* (*)(void*);
 
-bool g_attempted = false, g_installed = false, g_camera = false;
+bool g_attempted = false, g_installed = false;
 Getter g_orig1 = nullptr, g_orig2 = nullptr;
 EyeMatrix g_origEye = nullptr;
 uintptr_t g_cameraReturnAddress = 0;
@@ -230,23 +220,6 @@ bool readBytes(uintptr_t at, void* out, size_t n) {
     }
 }
 
-bool bytesAre(uintptr_t at, const uint8_t* want, size_t n) {
-    uint8_t got[32] = {};
-    return n <= sizeof(got) && readBytes(at, got, n) && std::memcmp(got, want, n) == 0;
-}
-bool slotHolds(uintptr_t slot, uintptr_t want) {
-    uintptr_t v = 0;
-    return readBytes(slot, &v, sizeof(v)) && v == want;
-}
-bool exchangeSlot(uintptr_t slot, void* replacement) {
-    DWORD old = 0;
-    if (!VirtualProtect(reinterpret_cast<void*>(slot), sizeof(void*), PAGE_READWRITE, &old)) return false;
-    InterlockedExchangePointer(reinterpret_cast<void* volatile*>(slot), replacement);
-    DWORD ignored = 0;
-    VirtualProtect(reinterpret_cast<void*>(slot), sizeof(void*), old, &ignored);
-    return true;
-}
-
 void say(const char* line) { Log::get().note("%s", line); }
 
 }  // namespace
@@ -260,37 +233,45 @@ void headAimInstall(bool flatProfile) {
         say(line);
         return;
     }
-    const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    const auto route = oculusRouteStatusSnapshot();
+    const uintptr_t base = route.executableBase;
+    if (const char* why = ha::bindingFailure(route.profileKnown && base != 0, base, readBytes)) {
+        ha::formatInert(why, line, sizeof(line));
+        say(line);
+        return;
+    }
+    // Both HMC slots share a page. Open that range and the Eye Matrix slot before writing either.
+    auto angle1 = reinterpret_cast<void* volatile*>(base + ha::kSlotAngle1);
+    auto angle2 = reinterpret_cast<void* volatile*>(base + ha::kSlotAngle2);
+    auto eyeMatrix = reinterpret_cast<void* volatile*>(base + ha::kSlotEyeMatrix);
+    auto anglePage = reinterpret_cast<void*>(base + ha::kSlotAngle1);
+    auto eyePage = reinterpret_cast<void*>(base + ha::kSlotEyeMatrix);
+    constexpr size_t angleSpan = ha::kSlotAngle2 - ha::kSlotAngle1 + sizeof(void*);
+    DWORD oldAngle = 0, oldEye = 0, ignored = 0;
+    if (!VirtualProtect(anglePage, angleSpan, PAGE_READWRITE, &oldAngle)) {
+        ha::formatInert("the HMC table page would not open for writing", line, sizeof(line));
+        say(line);
+        return;
+    }
+    if (!VirtualProtect(eyePage, sizeof(void*), PAGE_READWRITE, &oldEye)) {
+        VirtualProtect(anglePage, angleSpan, oldAngle, &ignored);
+        ha::formatInert("the Eye Matrix table page would not open for writing", line, sizeof(line));
+        say(line);
+        return;
+    }
     g_base = base;
-    if (!slotHolds(base + kSlotAngle1, base + kAngle1) || !slotHolds(base + kSlotAngle2, base + kAngle2) ||
-        !bytesAre(base + kAngle1, kAngle1Bytes, sizeof(kAngle1Bytes)) || !bytesAre(base + kAngle2, kAngle2Bytes, sizeof(kAngle2Bytes))) {
-        ha::formatInert("the angle getters or their table entries are not 334925's", line, sizeof(line));
-        say(line);
-        return;
-    }
-    const bool camera = slotHolds(base + kSlotEyeMatrix, base + kEyeMatrix) && bytesAre(base + kEyeMatrix, kEyeMatrixBytes, sizeof(kEyeMatrixBytes)) &&
-                        bytesAre(base + kCameraCall, kCameraCallBytes, sizeof(kCameraCallBytes));
-    g_orig1 = reinterpret_cast<Getter>(base + kAngle1);
-    g_orig2 = reinterpret_cast<Getter>(base + kAngle2);
-    if (!exchangeSlot(base + kSlotAngle1, reinterpret_cast<void*>(&angle1Detour))) {
-        ha::formatInert("the table page would not open for writing", line, sizeof(line));
-        say(line);
-        return;
-    }
-    if (!exchangeSlot(base + kSlotAngle2, reinterpret_cast<void*>(&angle2Detour))) {
-        exchangeSlot(base + kSlotAngle1, reinterpret_cast<void*>(base + kAngle1));
-        ha::formatInert("the table page would not open for writing", line, sizeof(line));
-        say(line);
-        return;
-    }
-    if (camera) {
-        g_origEye = reinterpret_cast<EyeMatrix>(base + kEyeMatrix);
-        g_cameraReturnAddress = base + kCameraReturn;
-        g_camera = exchangeSlot(base + kSlotEyeMatrix, reinterpret_cast<void*>(&eyeMatrixDetour));
-    }
+    g_orig1 = reinterpret_cast<Getter>(base + ha::kAngle1);
+    g_orig2 = reinterpret_cast<Getter>(base + ha::kAngle2);
+    g_origEye = reinterpret_cast<EyeMatrix>(base + ha::kEyeMatrix);
+    g_cameraReturnAddress = base + ha::kCameraReturn;
+    InterlockedExchangePointer(angle1, reinterpret_cast<void*>(&angle1Detour));
+    InterlockedExchangePointer(angle2, reinterpret_cast<void*>(&angle2Detour));
+    InterlockedExchangePointer(eyeMatrix, reinterpret_cast<void*>(&eyeMatrixDetour));
+    VirtualProtect(eyePage, sizeof(void*), oldEye, &ignored);
+    VirtualProtect(anglePage, angleSpan, oldAngle, &ignored);
     g_installed = true;
     head_aim::registerLatch(&latch);
-    ha::formatHooked(g_camera, line, sizeof(line));
+    ha::formatHooked(line, sizeof(line));
     say(line);
 }
 
@@ -352,13 +333,13 @@ void headAimFrameBoundary() {
         const uintptr_t candidate = cameraHmc;
         const bool candidateSeen = g_cameraSeen.exchange(false, std::memory_order_relaxed);
         cameraHmc = 0;
-        if (eye && !readBytes(eye + kEyeToHmc, &cameraHmc, sizeof(cameraHmc))) cameraHmc = 0;
+        if (eye && !readBytes(eye + ha::kEyeToHmc, &cameraHmc, sizeof(cameraHmc))) cameraHmc = 0;
         uintptr_t eyeTable = 0, hmcTable = 0;
         camera = ha::CameraCheck{};
         camera.eye = eye != 0;
-        camera.eyeTable = eye && readBytes(eye, &eyeTable, sizeof(eyeTable)) && eyeTable == g_base + kEyeTable;
+        camera.eyeTable = eye && readBytes(eye, &eyeTable, sizeof(eyeTable)) && eyeTable == g_base + ha::kEyeTable;
         camera.hmc = cameraHmc != 0;
-        camera.hmcTable = cameraHmc && readBytes(cameraHmc, &hmcTable, sizeof(hmcTable)) && hmcTable == g_base + kHmcTable;
+        camera.hmcTable = cameraHmc && readBytes(cameraHmc, &hmcTable, sizeof(hmcTable)) && hmcTable == g_base + ha::kHmcTable;
         camera.seen = cameraHmc && candidateSeen && candidate == cameraHmc;
         g_cameraCandidate.store(cameraHmc, std::memory_order_relaxed);
         const ha::Identity id = onFoot ? ha::identify(cameraHmc, camera.seen, c) : ha::Identity{};
