@@ -258,10 +258,12 @@ void partLines() {
     e.peakM = 1.6985f;
     formatAim(kExecutioner, e, line, sizeof(line));
     check(std::strcmp(line, "scope zoom: aim weapon=wpn_m_sniper_plasma_charged zoom=1.70 lens_frames=70 held=2150 ms") == 0, "the aim line");
-    formatFovUnread("the game's code at +0x10748D0 is not 334925's", line, sizeof(line));
-    check(contains(line, "fov unread: the game's code"), "the fov unread line");
+    formatFovProfileMismatch(line, sizeof(line));
+    check(std::strcmp(line, "scope zoom: fov unread: the game's code at +0x5238BA8 / +0x105B700 / +0x109F870 is not 337337's; nothing hooked, no lens") == 0,
+          "the 337337 fov profile mismatch line");
     formatFovHooked(line, sizeof(line));
-    check(contains(line, "fov hooked") && contains(line, "read only"), "the fov hooked line");
+    check(std::strcmp(line, "scope zoom: fov hooked (slot +0x5238BA8, adaptor +0x105B700, ADS FOV step +0x109F870; read only)") == 0,
+          "the 337337 fov hooked line");
     formatLensInert("the eye's format R8G8B8A8_UNORM_SRGB is not handled", line, sizeof(line));
     check(contains(line, "lens inert: the eye's format") && contains(line, "until the key changes"), "the lens inert line");
     formatLensNeedsEye(line, sizeof(line));

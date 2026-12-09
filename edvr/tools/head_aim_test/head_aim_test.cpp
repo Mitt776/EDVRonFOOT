@@ -339,6 +339,43 @@ void partOutputs() {
     }
 }
 
+void partBindings() {
+    constexpr uintptr_t base = 0x140000000ull;
+    const uintptr_t angle1 = base + kAngle1, angle2 = base + kAngle2, eyeMatrix = base + kEyeMatrix;
+    const struct {
+        uint32_t rva;
+        const void* bytes;
+        size_t size;
+        const char* reason;
+    } blocks[] = {
+        {kSlotAngle1, &angle1, sizeof(angle1), "angle 1 table entry or getter does not match"},
+        {kAngle1, kAngle1Bytes, sizeof(kAngle1Bytes), "angle 1 table entry or getter does not match"},
+        {kSlotAngle2, &angle2, sizeof(angle2), "angle 2 table entry or getter does not match"},
+        {kAngle2, kAngle2Bytes, sizeof(kAngle2Bytes), "angle 2 table entry or getter does not match"},
+        {kSlotEyeMatrix, &eyeMatrix, sizeof(eyeMatrix), "Eye Matrix table entry or getter does not match"},
+        {kEyeMatrix, kEyeMatrixBytes, sizeof(kEyeMatrixBytes), "Eye Matrix table entry or getter does not match"},
+        {kCameraCall, kCameraCallBytes, sizeof(kCameraCallBytes), "Eye Matrix camera call bytes do not match"},
+    };
+    uint32_t damaged = 0;
+    const auto read = [&](uintptr_t address, void* out, size_t length) {
+        for (const auto& block : blocks) {
+            if (address != base + block.rva || length != block.size) continue;
+            std::memcpy(out, block.bytes, length);
+            if (block.rva == damaged) static_cast<uint8_t*>(out)[length - 1] ^= 1;
+            return true;
+        }
+        return false;
+    };
+    check(bindingFailure(true, base, read) == nullptr, "all game bindings match");
+    const char* failure = bindingFailure(false, base, read);
+    check(failure && std::strcmp(failure, "game revision is not qualified") == 0, "an unqualified revision cannot install");
+    for (const auto& block : blocks) {
+        damaged = block.rva;
+        failure = bindingFailure(true, base, read);
+        check(failure && std::strcmp(failure, block.reason) == 0, block.reason);
+    }
+}
+
 void partLines() {
     char line[300];
     formatKeys(Key::On, line, sizeof(line));
@@ -347,14 +384,13 @@ void partLines() {
     check(std::strcmp(line, "head aim: key=off") == 0, "the keys line, off");
     formatUnknownKey("native_vr_on_foot_head_aim", "raw", "on", line, sizeof(line));
     check(std::strcmp(line, "head aim: native_vr_on_foot_head_aim value 'raw' not understood, reads on") == 0, "the unknown key line");
-    formatInert("the angle getters or their table entries are not 334925's", line, sizeof(line));
-    check(std::strcmp(line, "head aim: inert: the angle getters or their table entries are not 334925's") == 0, "the inert line");
+    formatInert("Eye Matrix camera call bytes do not match", line, sizeof(line));
+    check(std::strcmp(line, "head aim: inert: Eye Matrix camera call bytes do not match") == 0, "the inert line");
     formatInert("flat profile", line, sizeof(line));
     check(std::strcmp(line, "head aim: inert: flat profile") == 0, "the inert line, flat profile");
-    formatHooked(true, line, sizeof(line));
-    check(std::strstr(line, "head aim: hooked angle1 +0x1A45930 angle2 +0x1A49040, eye matrix") == line, "the hooked line, with the camera");
-    formatHooked(false, line, sizeof(line));
-    check(std::strstr(line, "head aim: hooked angle1") == line && std::strstr(line, "camera not hooked") != nullptr, "the hooked line, without the camera");
+    formatHooked(line, sizeof(line));
+    check(std::strcmp(line, "head aim: hooked angle1 +0x1A828B0 angle2 +0x1A86140, eye matrix +0xFB2CD0 from the camera at +0x109F36B") == 0,
+          "the hooked line lists the verified targets");
     Identity id;
     id.source = Source::Camera;
     id.player = 1;
@@ -661,6 +697,7 @@ int main(int argc, char** argv) {
     partFilter();
     partRampAndGates();
     partOutputs();
+    partBindings();
     partLines();
     partHold();
     partSyncAndCorrection();
