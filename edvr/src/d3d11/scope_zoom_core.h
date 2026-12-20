@@ -615,8 +615,18 @@ inline int formatSharpFeature(const SharpArea& a, float mFull, char* out, size_t
 inline int formatFovUnread(const char* reason, char* out, size_t cap) {
     return std::snprintf(out, cap, "scope zoom: fov unread: %s", reason ? reason : "unknown");
 }
+
+// Steam 337337 ADS FOV profile. The hook and its diagnostics use the same RVAs.
+constexpr unsigned kFovSlotRva = 0x5238BA8;
+constexpr unsigned kFovAdaptorRva = 0x105B700;
+constexpr unsigned kFovStepRva = 0x109F870;
+inline int formatFovProfileMismatch(char* out, size_t cap) {
+    return std::snprintf(out, cap, "scope zoom: fov unread: the game's code at +0x%X / +0x%X / +0x%X is not 337337's; nothing hooked, no lens",
+                         kFovSlotRva, kFovAdaptorRva, kFovStepRva);
+}
 inline int formatFovHooked(char* out, size_t cap) {
-    return std::snprintf(out, cap, "scope zoom: fov hooked (slot +0x51887B8, adaptor +0x1031D90, ADS FOV step +0x10748D0; read only)");
+    return std::snprintf(out, cap, "scope zoom: fov hooked (slot +0x%X, adaptor +0x%X, ADS FOV step +0x%X; read only)",
+                         kFovSlotRva, kFovAdaptorRva, kFovStepRva);
 }
 inline int formatLensInert(const char* reason, char* out, size_t cap) {
     return std::snprintf(out, cap, "scope zoom: lens inert: %s; standing without a lens until the key changes", reason ? reason : "unknown");

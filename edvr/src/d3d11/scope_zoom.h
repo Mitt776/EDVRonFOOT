@@ -4,7 +4,7 @@
 //
 // on (the default; empty, unknown and the probe's census / preview read as on, with a line): on foot in stereo, while the Manticore Executioner
 //   aims (with or without the Scope mod), the dominant eye's scope glass is magnified by the M the game's own FOV gives (a read-only hook on the
-//   game's ADS FOV step, 334925 only, after a byte check), capped at 1.70 / 4.07. In native_sharpen's door, after RCAS and before the HUD layer,
+//   game's ADS FOV step, 337337 only, after a byte check), capped at 1.70 / 4.07. In native_sharpen's door, after RCAS and before the HUD layer,
 //   so the HUD is drawn over the lens and never magnified. Lines: the key, the weapon on a change, one per aim, a summary every 60 s with aims.
 //   A lens that cannot be drawn says so once and stands down until the key changes.
 //   With fix.temporal_aa = dlss the glass is sharp: a second DLSS feature gathers its area from several jittered frames S times larger, and

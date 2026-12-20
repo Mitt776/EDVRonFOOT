@@ -2886,8 +2886,8 @@ void hookDevice(ID3D11Device* device) {
             // The terrain cull cover (terrain_cull_cover_hook.cpp; docs/terrain-culling.md): a CodeHook on the game's cull-plane builder, always on, VR only (a flat session says
             // it is inert). A build that is not 332841 is scanned for the call site; anything short of one match is one log line and nothing patched.
             terrainCullCoverInstall(runtimeFlatProfile());
-            // EDVRonFOOT: the on-foot head aim (head_aim.h): three entries of the game's tables, 334925 only, checked by their bytes;
-            // anything else is one log line and nothing touched. VR only.
+            // EDVRonFOOT: the on-foot head aim (head_aim.h) checks the qualified game profile and all three table entries
+            // before changing any of them. VR only.
             headAimInstall(runtimeFlatProfile());
 
             // AFTER BOTH INSTALLERS, and the order is the whole point. EDVR's

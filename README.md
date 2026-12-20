@@ -29,7 +29,7 @@ Everything EDVR does in the ship stays as it is.
   Quest Link** (Oculus) as the OpenXR runtime. Other runtimes may work but are not tested on foot. For a Quest over
   Link, Meta Quest Link directly is noticeably faster than SteamVR: see the
   [user guide](GUIDE.md#quest-over-link-the-fastest-setup).
-- **Elite Dangerous: Odyssey, game build `2026.10.23.334925`.** Horizons is not supported.
+- **Elite Dangerous: Odyssey, game build `2026.12.08.337337`.** Horizons is not supported.
 
 > **The mod is tied to one game build.** After a game patch the game build changes, and with the old mod installed
 > the game will not start at all (no error window). The installer refuses to install on a build it does not know.

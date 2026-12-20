@@ -9,10 +9,10 @@
 // = right) gets the head's turn added, the game's angle 1 (the tilt, + = DOWN) becomes the head's tilt, and the runtime turns the head pose the game
 // gets back by the same two numbers, so the world stands still while the barrel and the game's dot go where the head looks.
 //
-// THE ANGLES (334925; docs\research\native-vr-on-foot.md, "Прицел головой: разведка"). The character's eye matrix turns the body's by the angle HMC
+// THE ANGLES (docs\research\native-vr-on-foot.md, "Прицел головой: разведка"). The character's eye matrix turns the body's by the angle HMC
 // (the humanoid movement component) vf+0xC8 returns, then by the one vf+0xB0 returns, both through the same sine and cosine: radians.
-//   angle 1, vf+0xB0 (+0x1A45930): [hmc+0x6F0] - [hmc+0x710]
-//   angle 2, vf+0xC8 (+0x1A49040): [hmc+0x70C] + [hmc+0x6FC]
+//   angle 1, vf+0xB0: [hmc+0x6F0] - [hmc+0x710]
+//   angle 2, vf+0xC8: [hmc+0x70C] + [hmc+0x6FC]
 //
 // THE HEAD'S ANGLES. `physicalHead` (EdvrNativeFrameInput) is the real head-to-seated-space pose, row-major 3x4 (m[r][c] = p[r*4+c]). The head looks
 // along f = -(third rotation column) = (-p[2], -p[6], -p[10]); yaw = atan2(f.x, -f.z) (+ = right), pitchUp = atan2(f.y, sqrt(f.x^2 + f.z^2)). Roll is
@@ -29,6 +29,37 @@ namespace ha {
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kDegPerRad = 57.29577951308232;
+
+// Steam 337337, RVAs. The rig drives the same preflight as the installer.
+constexpr uint32_t kEyeTable = 0x52B10A0, kHmcTable = 0x52B7B18;
+constexpr uint32_t kSlotAngle1 = kHmcTable + 0xB0, kAngle1 = 0x1A828B0;
+constexpr uint32_t kSlotAngle2 = kHmcTable + 0xC8, kAngle2 = 0x1A86140;
+constexpr uint32_t kSlotEyeMatrix = kEyeTable + 0x20, kEyeMatrix = 0xFB2CD0;
+constexpr uint32_t kCameraCall = 0x109F362;
+constexpr uintptr_t kEyeToHmc = 0xD0;   // [eye - 0x58 + 0x128]
+constexpr uint8_t kAngle1Bytes[] = {0xF3, 0x0F, 0x10, 0x81, 0xF0, 0x06, 0x00, 0x00, 0xF3, 0x0F, 0x5C, 0x81, 0x10, 0x07, 0x00, 0x00, 0xC3};
+constexpr uint8_t kAngle2Bytes[] = {0xF3, 0x0F, 0x10, 0x81, 0x0C, 0x07, 0x00, 0x00, 0xF3, 0x0F, 0x58, 0x81, 0xFC, 0x06, 0x00, 0x00, 0xC3};
+constexpr uint8_t kEyeMatrixBytes[] = {0x48, 0x8D, 0x81, 0x68, 0x02, 0x00, 0x00, 0xC3};
+constexpr uint8_t kCameraCallBytes[] = {0x48, 0x8B, 0x10, 0x48, 0x8B, 0xC8, 0xFF, 0x52, 0x20};
+constexpr uint32_t kCameraReturn = kCameraCall + sizeof(kCameraCallBytes);
+
+template<typename Read>
+const char* bindingFailure(bool profileKnown, uintptr_t base, Read read) {
+    if (!profileKnown) return "game revision is not qualified";
+    const auto slotHolds = [&](uint32_t slot, uint32_t target) {
+        uintptr_t address = 0;
+        return read(base + slot, &address, sizeof(address)) && address == base + target;
+    };
+    const auto bytesMatch = [&](uint32_t rva, const auto& expected) {
+        uint8_t actual[sizeof(expected)] = {};
+        return read(base + rva, actual, sizeof(actual)) && std::memcmp(actual, expected, sizeof(actual)) == 0;
+    };
+    if (!slotHolds(kSlotAngle1, kAngle1) || !bytesMatch(kAngle1, kAngle1Bytes)) return "angle 1 table entry or getter does not match";
+    if (!slotHolds(kSlotAngle2, kAngle2) || !bytesMatch(kAngle2, kAngle2Bytes)) return "angle 2 table entry or getter does not match";
+    if (!slotHolds(kSlotEyeMatrix, kEyeMatrix) || !bytesMatch(kEyeMatrix, kEyeMatrixBytes)) return "Eye Matrix table entry or getter does not match";
+    if (!bytesMatch(kCameraCall, kCameraCallBytes)) return "Eye Matrix camera call bytes do not match";
+    return nullptr;
+}
 
 // experimental.native_vr_on_foot_head_aim: on (the default; also when missing or empty and, with *valid false, for anything unknown, the old `raw`
 // included), off.
@@ -342,7 +373,7 @@ inline Identity identify(uintptr_t cameraHmc, bool cameraSeen, const Census& c) 
 }
 
 // The camera's chain as the frame thread read it this second: did the on-foot camera hand its matrix getter an eye, is that eye's table the eye's
-// (+0x5200038), is there an HMC at [eye+0xD0], is ITS table the HMC's (+0x5206AA8), and did the getters see it.
+// is there an HMC at [eye+0xD0], is its table the HMC's, and did the getters see it.
 struct CameraCheck {
     bool eye = false, eyeTable = false, hmc = false, hmcTable = false, seen = false;
 };
@@ -399,9 +430,9 @@ inline int formatSync(const SyncWindow& w, char* out, size_t cap) {
                          (unsigned long long)w.frames, (unsigned long long)w.before, (unsigned long long)w.after, (unsigned long long)w.none,
                          (unsigned long long)w.multi, (unsigned long long)w.noLatch);
 }
-inline int formatHooked(bool camera, char* out, size_t cap) {
-    return std::snprintf(out, cap, "head aim: hooked angle1 +0x1A45930 angle2 +0x1A49040%s",
-                         camera ? ", eye matrix +0xF893D0 from the camera at +0x10743CB" : ", camera not hooked: the player is the single HMC only");
+inline int formatHooked(char* out, size_t cap) {
+    return std::snprintf(out, cap, "head aim: hooked angle1 +0x%X angle2 +0x%X, eye matrix +0x%X from the camera at +0x%X",
+                         kAngle1, kAngle2, kEyeMatrix, kCameraReturn);
 }
 inline int formatInert(const char* why, char* out, size_t cap) { return std::snprintf(out, cap, "head aim: inert: %s", why ? why : "?"); }
 inline int formatIdentity(const Identity& id, int hmcs, bool many, char* out, size_t cap) {
