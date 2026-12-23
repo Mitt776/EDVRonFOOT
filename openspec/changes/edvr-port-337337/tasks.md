@@ -16,10 +16,12 @@
 ## 3. Сборка и контрольный вылет
 
 - [x] 3.1 Выполнить полную Windows-сборку `& 'D:\Project VSC\EDVRonFOOT\edvr\build_edvronfoot.bat' --jobs 8`, проверить стенды, квитанцию, smoke и пробную установку Steam.
-- [ ] 3.2 По отдельному запросу установить кандидата при закрытой игре после dry-run, проверить `--verify-only`, версии обеих DLL и сохранность `edvr.ini`.
+- [x] 3.2 По запросу Димы после dry-run при закрытой игре установлен кандидат `f338c2b` через `py -3.12 edvr\tools\install_edvr.py --target steam --all --tag edvronfoot --keep-backups 1000`. Проверка `--verify-only` прошла. Обе DLL — `edvronfoot-v0.1.9-5-gf338c2b`. SHA-256 `edvr.ini` не изменился. Все 50 прежних `.bak` сохранены, добавлено 8.
 - [ ] 3.3 Выполнить контрольный вылет и сверить версию и журнал по инструкции ниже.
 
 ## Результаты 23 декабря
+
+На промежуточной сборке `b2e9115` один раз не прошёл T5c. Повторный запуск стенда отдельно и полная сборка `f338c2b` с `--jobs 4` прошли все 188 проверок `terrain_checkerboard_test`. Причина разового сбоя не установлена.
 
 Полная сборка прошла (`Native OpenXR build and all gates passed.`), создана `edvr/build/full_build_receipt.json`. Отдельный `build\smoke.exe build\d3d11.dll` из `edvr` — `SMOKE TEST PASSED`. Стенды: прицел 167, высота 24, зум 149, пеший VR и маркеры по 124, ошибок нет. Самопроверки профиля Python и C++ по 21, C++ на Steam exe — 47 (`--game`) и 3 (`--sec-image`). Проверка графического установщика приняла оригинал и отклонила посторонний файл. Пробная установка Steam прошла без записи.
 
@@ -29,11 +31,11 @@
 
 Для проверки высоты запомни исходную настройку. Рядом с NPC в F8 → On foot → On-foot height выставь `0`, затем `+10 см` и подожди пару секунд. Камера должна плавно подняться. При возвращении в корабль сдвиг должен исчезнуть. Восстанови исходные настройки перед выходом.
 
-В PowerShell укажи в `$candidate` полную версию обеих DLL, сверенную при установке:
+В PowerShell проверь логи относительно установленной версии:
 
 ```powershell
 Set-Location 'D:\Project VSC\EDVRonFOOT'
-$candidate = (Get-Item '.\edvr\build\d3d11.dll').VersionInfo.FileVersion
+$candidate = 'edvronfoot-v0.1.9-5-gf338c2b'
 py -3.12 edvr\tools\edvr_log.py --target steam --expect-build $candidate --version
 py -3.12 edvr\tools\edvr_log.py --target steam --expect-build $candidate --grep 'oculus route:|native-vr-on-foot:|on-foot hud:|on-foot markers:|on-foot height|head aim:|scope zoom:'
 py -3.12 edvr\tools\edvr_log.py --target steam --tag openxr --expect-build $candidate --grep 'on_foot_height'
