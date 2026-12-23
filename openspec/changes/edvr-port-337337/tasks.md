@@ -27,11 +27,19 @@
 
 В Quest Link запусти Odyssey из Steam в VR. В корабле проверь стерео и меню F8. На станции выйди пешком: проверь стерео, высоту камеры, HUD, подсказки и маркеры. Там, где можно достать оружие, проверь в F8 единственный переключатель прицеливания головой: `off` — ствол следует за телом, `on` — за полсекунды плавно возвращается за шлемом. У Manticore Executioner удерживай LT: увеличение в линзе должно появиться и исчезнуть при отпускании. Вернись в корабль и закрой игру.
 
+Для проверки высоты запомни исходную настройку. Рядом с NPC в F8 → On foot → On-foot height выставь `0`, затем `+10 см` и подожди пару секунд. Камера должна плавно подняться. При возвращении в корабль сдвиг должен исчезнуть. Восстанови исходные настройки перед выходом.
+
+В PowerShell укажи в `$candidate` полную версию обеих DLL, сверенную при установке:
+
 ```powershell
 Set-Location 'D:\Project VSC\EDVRonFOOT'
-py -3.12 edvr\tools\edvr_log.py --target steam --version
-py -3.12 edvr\tools\edvr_log.py --target steam --grep 'oculus route:|native-vr-on-foot:|on-foot hud:|on-foot markers:|head aim:|scope zoom:'
+$candidate = (Get-Item '.\edvr\build\d3d11.dll').VersionInfo.FileVersion
+py -3.12 edvr\tools\edvr_log.py --target steam --expect-build $candidate --version
+py -3.12 edvr\tools\edvr_log.py --target steam --expect-build $candidate --grep 'oculus route:|native-vr-on-foot:|on-foot hud:|on-foot markers:|on-foot height|head aim:|scope zoom:'
+py -3.12 edvr\tools\edvr_log.py --target steam --tag openxr --expect-build $candidate --grep 'on_foot_height'
 ```
+
+При `BUILD MISMATCH` вылет не засчитывать. Для высоты ожидаются `on-foot height +10 cm` в графическом логе и `on_foot_height,mm=100,channel=9` в OpenXR, после посадки — `mm=0`.
 
 Сверь полную версию перед `(build` с установленным кандидатом. Ожидаются `native=1`, `profile=1`, `installed=1`, обе найденные пешие настройки, маркеры, `on-foot hud: showing the HUD panel`, `head aim: hooked` с `eye matrix`, `player identified`, `fov hooked` и ненулевые кадры линзы. Если HUD отсутствует, снять перепись отрисовки и сверить хэши шейдеров.
 
