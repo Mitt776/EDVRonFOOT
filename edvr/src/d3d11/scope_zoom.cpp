@@ -66,7 +66,7 @@ std::atomic<bool> g_sharpFailed{false};
 std::string g_sharpReason;              // under g_inertMutex
 std::atomic<uint32_t> g_sharpFrames{0}; // lens frames drawn from the gathered image
 
-// ---- the FOV hook (337337; scope-zoom-probe design, decision 5) --------------------------------------------------------------------------------
+// ---- the FOV hook (337764; scope-zoom-probe design, decision 5) --------------------------------------------------------------------------------
 constexpr uintptr_t kCameraFromArg = 0x150, kCameraFov = 0x30;
 const uint8_t kAdaptorBytes[] = {0x33, 0xC0, 0x48, 0x8D, 0x8A, 0xB0, 0xFE, 0xFF, 0xFF, 0x48, 0x85, 0xD2, 0x48, 0x0F, 0x44, 0xC8, 0xE9, 0x5B, 0x41, 0x04, 0x00};
 const uint8_t kFovStepBytes[] = {0x48, 0x8B, 0xC4, 0x53, 0x57, 0x48, 0x81, 0xEC, 0xA8, 0x00, 0x00, 0x00, 0x0F, 0x29, 0x78, 0xC8};

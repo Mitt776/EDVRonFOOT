@@ -39,17 +39,17 @@ struct OculusProfileMatch {
 
 namespace elite_oculus_profile_detail {
 
-// EDVRonFOOT: qualified on 2026.12.08.337337.
-// Every fingerprint block below was proved byte-identical to its 334473
-// original except for relative displacements; see "Перенос профиля на 337337"
+// EDVRonFOOT: qualified on 2026.12.17.337764.
+// Normalizing relative displacements reproduced all 11 fingerprints
+// from revision 337337; see "Перенос профиля на 337764"
 // in docs/openxr-oculus-selection-2026-09-14.md.
-constexpr char kProfileId[] = "elite-odyssey-acfbf3b-libovr-r1";
+constexpr char kProfileId[] = "elite-odyssey-b1e9c86c-libovr-r1";
 constexpr char kGameSha256[] =
-    "acfbf3b2e497bb93390756dbb8c8e763982a22b14e790574a0f249bb1cbb18fd";
+    "b1e9c86ca6c3d7ea693cc86972562cedd6251702b19d1e1565b37108378ae8ae";
 constexpr std::uint64_t kPreferredImageBase = 0x140000000ull;
 constexpr std::uint32_t kLoadLibraryIatRva = 0x4E642E0u;
-constexpr std::uint32_t kLoaderCallRva = 0x4E8776u;
-constexpr std::uint32_t kLoaderReturnRva = 0x4E877Cu;
+constexpr std::uint32_t kLoaderCallRva = 0x4E87D6u;
+constexpr std::uint32_t kLoaderReturnRva = 0x4E87DCu;
 
 struct Section {
   std::uint32_t rva;
@@ -194,7 +194,7 @@ inline bool image_view(const void* image, std::size_t span, View* out,
   if (!v.sectionCount || v.sectionCount > 96 || v.optionalSize < 112 ||
       !span_range(v, v.optional, v.optionalSize) ||
       u16(v, v.optional) != 0x20Bu || u16(v, nt + 4) != 0x8664u ||
-      u32(v, nt + 8) != 0x6B18149Du) return false;
+      u32(v, nt + 8) != 0x6B2311B2u) return false;
   v.directoryCount = u32(v, v.optional + 108);
   if (v.directoryCount > (v.optionalSize - 112u) / 8u) return false;
   v.imageSize = u32(v, v.optional + 56);
@@ -234,7 +234,7 @@ inline bool image_view(const void* image, std::size_t span, View* out,
   // below with ASLR-safe relative-call and fixed instruction signatures.
   Section text{};
   if (!section(v, 0, &text) || text.rva != 0x1000u ||
-      text.span < 0x4E62000u || !(text.characteristics & 0x20000000u))
+      text.span < 0x4E63000u || !(text.characteristics & 0x20000000u))
     return false;
   *out = v;
   return true;
@@ -402,17 +402,17 @@ inline bool eliteOculusProfileValidateMapped(const void* exeBase,
 
   out->failureStage = static_cast<std::uint32_t>(
       OculusProfileFailureStage::Fingerprints);
-  if (!fingerprint(v, 0x8D8360, 0xF3, 0x91E2F2DF149D1117ull) ||
-      !fingerprint(v, 0x4E6160, 0x2C7, 0xDA0816CA7FE90B90ull) ||
-      !fingerprint(v, 0x4E5CF0, 0x23C, 0xAEDFF0F0C66A22E9ull) ||
-      !fingerprint(v, 0x4E5F30, 0x230, 0x82E4C8D5F6E6A87Aull) ||
-      !fingerprint(v, 0x4E9BF0, 0x155, 0x02D2BCBA5556B61Full) ||
-      !fingerprint(v, 0x4E8790, 0x984, 0x6E19FB1836E9272Eull) ||
-      !fingerprint(v, 0x4E8400, 0x390, 0xD5BA33B698DDFA98ull) ||
-      !fingerprint(v, 0x4E2520, 0xC7, 0xAA60542763089E73ull) ||
-      !fingerprint(v, 0x4E98F0, 0x3A, 0x55EC3D8C300060E8ull) ||
-      !fingerprint(v, 0x4E7360, 0x65, 0xDAB65074C932818Full) ||
-      !fingerprint(v, 0x4E9D70, 0x20, 0x487C472D6A228AAAull)) return false;
+  if (!fingerprint(v, 0x8D84E0, 0xF3, 0x8962E9501AC96FEFull) ||
+      !fingerprint(v, 0x4E61C0, 0x2C7, 0x70EC6AA1B1D576D7ull) ||
+      !fingerprint(v, 0x4E5D50, 0x23C, 0x9B1799AE547D6308ull) ||
+      !fingerprint(v, 0x4E5F90, 0x230, 0xDF50F8181A6795D0ull) ||
+      !fingerprint(v, 0x4E9C50, 0x155, 0x5268A938688D54C7ull) ||
+      !fingerprint(v, 0x4E87F0, 0x984, 0xEA110C91208D8C7Eull) ||
+      !fingerprint(v, 0x4E8460, 0x390, 0xA68925E44C478A5Cull) ||
+      !fingerprint(v, 0x4E2580, 0xC7, 0x17A8AB6E2BC559DCull) ||
+      !fingerprint(v, 0x4E9950, 0x3A, 0xE83D0EB5CC1C4ECCull) ||
+      !fingerprint(v, 0x4E73C0, 0x65, 0xBE03F3663D82F108ull) ||
+      !fingerprint(v, 0x4E9DD0, 0x20, 0xC48662E5F7BEF465ull)) return false;
 
   static constexpr std::uint8_t selectorKinds[] = {
       0xC7, 0x44, 0x24, 0x28, 1, 0, 0, 0,
@@ -435,23 +435,23 @@ inline bool eliteOculusProfileValidateMapped(const void* exeBase,
   };
   out->failureStage = static_cast<std::uint32_t>(
       OculusProfileFailureStage::CallChain);
-  if (!bytes(v, 0x8D83CB, selectorKinds, sizeof(selectorKinds)) ||
-      !bytes(v, 0x8D83D8, selectorKind2, sizeof(selectorKind2)) ||
-      !bytes(v, 0x8D83E0, selectorKind3, sizeof(selectorKind3)) ||
-      !bytes(v, 0x8D83E8, exitsOnSuccess, sizeof(exitsOnSuccess)) ||
-      !bytes(v, 0x8D83FC, advances, sizeof(advances)) ||
-      !bytes(v, 0x4E6410, virtualInit, sizeof(virtualInit)) ||
-      !bytes(v, 0x4E5D3C, initFailure, sizeof(initFailure)) ||
-      !bytes(v, 0x4E5D71, falseReturn, sizeof(falseReturn)) ||
-      !bytes(v, 0x4E87CE, nullModule, sizeof(nullModule)) ||
-      !direct_call(v, 0x8D83F7, 0x4E6160) ||
-      !direct_call(v, 0x4E5D26, 0x4E9BF0) ||
-      !direct_call(v, 0x4E9CCF, 0x4E8790) ||
-      !direct_call(v, 0x4E87C2, 0x4E8400) ||
-      !direct_call(v, 0x4E73B3, 0x4E9D70) ||
-      !relocated_pointer(v, 0x4ED58F0, 0x4E5CF0) ||
-      !relocated_pointer(v, 0x4ED58F8, 0x4E7360) ||
-      !relocated_pointer(v, 0x4ED5AB8, 0x4E5F30) ||
+  if (!bytes(v, 0x8D854B, selectorKinds, sizeof(selectorKinds)) ||
+      !bytes(v, 0x8D8558, selectorKind2, sizeof(selectorKind2)) ||
+      !bytes(v, 0x8D8560, selectorKind3, sizeof(selectorKind3)) ||
+      !bytes(v, 0x8D8568, exitsOnSuccess, sizeof(exitsOnSuccess)) ||
+      !bytes(v, 0x8D857C, advances, sizeof(advances)) ||
+      !bytes(v, 0x4E6470, virtualInit, sizeof(virtualInit)) ||
+      !bytes(v, 0x4E5D9C, initFailure, sizeof(initFailure)) ||
+      !bytes(v, 0x4E5DD1, falseReturn, sizeof(falseReturn)) ||
+      !bytes(v, 0x4E882E, nullModule, sizeof(nullModule)) ||
+      !direct_call(v, 0x8D8577, 0x4E61C0) ||
+      !direct_call(v, 0x4E5D86, 0x4E9C50) ||
+      !direct_call(v, 0x4E9D2F, 0x4E87F0) ||
+      !direct_call(v, 0x4E8822, 0x4E8460) ||
+      !direct_call(v, 0x4E7413, 0x4E9DD0) ||
+      !relocated_pointer(v, 0x4ED5910, 0x4E5D50) ||
+      !relocated_pointer(v, 0x4ED5918, 0x4E73C0) ||
+      !relocated_pointer(v, 0x4ED5AD8, 0x4E5F90) ||
       !loader_call(v, kLoaderCallRva, kLoadLibraryIatRva)) return false;
   static constexpr std::uint8_t continuation[] = {
       0x48, 0x8B, 0xCB, 0x48, 0x8B, 0xF0,

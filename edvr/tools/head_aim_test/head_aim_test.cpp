@@ -389,7 +389,7 @@ void partLines() {
     formatInert("flat profile", line, sizeof(line));
     check(std::strcmp(line, "head aim: inert: flat profile") == 0, "the inert line, flat profile");
     formatHooked(line, sizeof(line));
-    check(std::strcmp(line, "head aim: hooked angle1 +0x1A828B0 angle2 +0x1A86140, eye matrix +0xFB2CD0 from the camera at +0x109F36B") == 0,
+    check(std::strcmp(line, "head aim: hooked angle1 +0x1A834D0 angle2 +0x1A86D60, eye matrix +0xFB30D0 from the camera at +0x109F6AB") == 0,
           "the hooked line lists the verified targets");
     Identity id;
     id.source = Source::Camera;

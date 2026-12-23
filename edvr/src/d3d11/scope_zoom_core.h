@@ -616,12 +616,12 @@ inline int formatFovUnread(const char* reason, char* out, size_t cap) {
     return std::snprintf(out, cap, "scope zoom: fov unread: %s", reason ? reason : "unknown");
 }
 
-// Steam 337337 ADS FOV profile. The hook and its diagnostics use the same RVAs.
-constexpr unsigned kFovSlotRva = 0x5238BA8;
-constexpr unsigned kFovAdaptorRva = 0x105B700;
-constexpr unsigned kFovStepRva = 0x109F870;
+// Steam 337764 ADS FOV profile. The hook and its diagnostics use the same RVAs.
+constexpr unsigned kFovSlotRva = 0x5238CE8;
+constexpr unsigned kFovAdaptorRva = 0x105BA40;
+constexpr unsigned kFovStepRva = 0x109FBB0;
 inline int formatFovProfileMismatch(char* out, size_t cap) {
-    return std::snprintf(out, cap, "scope zoom: fov unread: the game's code at +0x%X / +0x%X / +0x%X is not 337337's; nothing hooked, no lens",
+    return std::snprintf(out, cap, "scope zoom: fov unread: the game's code at +0x%X / +0x%X / +0x%X is not 337764's; nothing hooked, no lens",
                          kFovSlotRva, kFovAdaptorRva, kFovStepRva);
 }
 inline int formatFovHooked(char* out, size_t cap) {

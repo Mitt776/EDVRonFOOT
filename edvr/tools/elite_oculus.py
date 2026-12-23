@@ -22,57 +22,57 @@ except ImportError:  # Allows a repository-root import in unit tests.
     from tools.openxr_pe import Image, PEError
 
 
-GAME_SHA256 = "acfbf3b2e497bb93390756dbb8c8e763982a22b14e790574a0f249bb1cbb18fd"
-PROFILE_ID = "elite-odyssey-acfbf3b-libovr-r1"
+GAME_SHA256 = "b1e9c86ca6c3d7ea693cc86972562cedd6251702b19d1e1565b37108378ae8ae"
+PROFILE_ID = "elite-odyssey-b1e9c86c-libovr-r1"
 IMAGE_BASE = 0x140000000
 LOAD_LIBRARY_IAT_RVA = 0x4E642E0
-LOADER_CALL_RVA = 0x4E8776
-LOADER_RETURN_RVA = 0x4E877C
+LOADER_CALL_RVA = 0x4E87D6
+LOADER_RETURN_RVA = 0x4E87DC
 
 _BYTE_CHECKS = {
     # Selector writes its ordered backend kinds and exits on success.
-    0x8D83CB: bytes.fromhex("c744242801000000"),
-    0x8D83D8: bytes.fromhex("c744242c02000000"),
-    0x8D83E0: bytes.fromhex("c744243003000000"),
-    0x8D83E8: bytes.fromhex("84c07545"),
-    0x8D83FC: bytes.fromhex("ffc74883c60483ff0372e1"),
+    0x8D854B: bytes.fromhex("c744242801000000"),
+    0x8D8558: bytes.fromhex("c744242c02000000"),
+    0x8D8560: bytes.fromhex("c744243003000000"),
+    0x8D8568: bytes.fromhex("84c07545"),
+    0x8D857C: bytes.fromhex("ffc74883c60483ff0372e1"),
     # Backend factory's virtual initialize call and the LibOVR failure path.
-    0x4E6410: bytes.fromhex("ff5008"),
-    0x4E5D3C: bytes.fromhex("84c07431"),
-    0x4E5D71: bytes.fromhex("32c0"),
-    0x4E87CE: bytes.fromhex("4885c0751db847f4ffff"),
-    0x4E9916: bytes.fromhex("c70347f4ffff"),
-    0x4E9D7B: bytes.fromhex("4885c0740bffd0"),
+    0x4E6470: bytes.fromhex("ff5008"),
+    0x4E5D9C: bytes.fromhex("84c07431"),
+    0x4E5DD1: bytes.fromhex("32c0"),
+    0x4E882E: bytes.fromhex("4885c0751db847f4ffff"),
+    0x4E9976: bytes.fromhex("c70347f4ffff"),
+    0x4E9DDB: bytes.fromhex("4885c0740bffd0"),
 }
 
 _FINGERPRINTS = (
-    (0x8D8360, 0xF3, 0x91E2F2DF149D1117),
-    (0x4E6160, 0x2C7, 0xDA0816CA7FE90B90),
-    (0x4E5CF0, 0x23C, 0xAEDFF0F0C66A22E9),
-    (0x4E5F30, 0x230, 0x82E4C8D5F6E6A87A),
-    (0x4E9BF0, 0x155, 0x02D2BCBA5556B61F),
-    (0x4E8790, 0x984, 0x6E19FB1836E9272E),
-    (0x4E8400, 0x390, 0xD5BA33B698DDFA98),
-    (0x4E2520, 0xC7, 0xAA60542763089E73),
-    (0x4E98F0, 0x3A, 0x55EC3D8C300060E8),
-    (0x4E7360, 0x65, 0xDAB65074C932818F),
-    (0x4E9D70, 0x20, 0x487C472D6A228AAA),
+    (0x8D84E0, 0xF3, 0x8962E9501AC96FEF),
+    (0x4E61C0, 0x2C7, 0x70EC6AA1B1D576D7),
+    (0x4E5D50, 0x23C, 0x9B1799AE547D6308),
+    (0x4E5F90, 0x230, 0xDF50F8181A6795D0),
+    (0x4E9C50, 0x155, 0x5268A938688D54C7),
+    (0x4E87F0, 0x984, 0xEA110C91208D8C7E),
+    (0x4E8460, 0x390, 0xA68925E44C478A5C),
+    (0x4E2580, 0xC7, 0x17A8AB6E2BC559DC),
+    (0x4E9950, 0x3A, 0xE83D0EB5CC1C4ECC),
+    (0x4E73C0, 0x65, 0xBE03F3663D82F108),
+    (0x4E9DD0, 0x20, 0xC48662E5F7BEF465),
 )
 
 # (call site, expected rel32 target, label); the fixture builds the same calls.
 _DIRECT_CALLS = (
-    (0x8D83F7, 0x4E6160, "selector factory call"),
-    (0x4E5D26, 0x4E9BF0, "Oculus SDK init call"),
-    (0x4E9CCF, 0x4E8790, "SDK shim init call"),
-    (0x4E87C2, 0x4E8400, "SDK search loader call"),
-    (0x4E73B3, 0x4E9D70, "SDK cleanup call"),
+    (0x8D8577, 0x4E61C0, "selector factory call"),
+    (0x4E5D86, 0x4E9C50, "Oculus SDK init call"),
+    (0x4E9D2F, 0x4E87F0, "SDK shim init call"),
+    (0x4E8822, 0x4E8460, "SDK search loader call"),
+    (0x4E7413, 0x4E9DD0, "SDK cleanup call"),
 )
 
 # (vtable slot, function it must point at, label).
 _VTABLE_POINTERS = (
-    (0x4ED58F0, 0x4E5CF0, "LibOVR vtable init"),
-    (0x4ED58F8, 0x4E7360, "LibOVR vtable shutdown"),
-    (0x4ED5AB8, 0x4E5F30, "OpenVR vtable init"),
+    (0x4ED5910, 0x4E5D50, "LibOVR vtable init"),
+    (0x4ED5918, 0x4E73C0, "LibOVR vtable shutdown"),
+    (0x4ED5AD8, 0x4E5F90, "OpenVR vtable init"),
 )
 
 
@@ -84,8 +84,8 @@ class EliteOculusProfile:
     load_library_iat_rva: int
     loader_call_rva: int
     loader_return_rva: int
-    selector_rva: int = 0x8D8360
-    factory_rva: int = 0x4E6160
+    selector_rva: int = 0x8D84E0
+    factory_rva: int = 0x4E61C0
 
     def as_dict(self):
         return {
@@ -234,7 +234,7 @@ def _validate_image(im, digest, strict_identity=True):
     headers_size = int.from_bytes(im.data[optional + 60:optional + 64], "little")
     section_count = int.from_bytes(im.data[nt + 6:nt + 8], "little")
     if strict_identity and (machine, timestamp, image_size, headers_size, section_count) != (
-            0x8664, 0x6B18149D, 0x64DC000, 0x400, 7):
+            0x8664, 0x6B2311B2, 0x64DC000, 0x400, 7):
         _fail("PE header identity differs from the qualified revision")
     image_base = int.from_bytes(im.data[optional + 24:optional + 32], "little")
     if image_base != IMAGE_BASE:
@@ -464,7 +464,7 @@ def _resource_table(vs_rva, vs_size):
 
 def _fixture(product_name="Elite Dangerous: Odyssey",
              file_description="Elite Dangerous: Odyssey Executable",
-             file_version="337337"):
+             file_version="337764"):
     """Small synthetic PE with the qualified proof points for parser tests."""
     # The real IAT RVA is high in the image.  Keep the fixture sparse in
     # meaning while giving the bounded parser the same address relationships.
@@ -604,7 +604,7 @@ def self_test():
         strings = version_strings(unknown)
         check(strings.get("ProductName") == "Elite Dangerous: Odyssey")
         check(strings.get("FileDescription") == "Elite Dangerous: Odyssey Executable")
-        check(strings.get("FileVersion") == "337337")
+        check(strings.get("FileVersion") == "337764")
         legacy = Path(td) / "legacy.exe"
         legacy.write_bytes(_fixture(product_name="Elite:Dangerous",
                                     file_description="Elite:Dangerous Executable",

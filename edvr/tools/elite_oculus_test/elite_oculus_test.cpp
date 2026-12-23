@@ -140,9 +140,9 @@ Bytes readAll(const std::wstring& path) {
   return Bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 }
 
-// Qualified identity of revision 337337, shared by the synthetic fixtures.
+// Qualified identity of revision 337764, shared by the synthetic fixtures.
 constexpr std::uint32_t kImageSize = 0x64DC000;
-constexpr std::uint32_t kTimestamp = 0x6B18149D;
+constexpr std::uint32_t kTimestamp = 0x6B2311B2;
 constexpr std::uint32_t kIat = edvr::elite_oculus_profile_detail::kLoadLibraryIatRva;
 // The IAT section ends here, and a gap follows it.
 constexpr std::uint32_t kIatSectionStart = 0x4E64000;
@@ -162,7 +162,7 @@ Bytes identityFixture(bool withImport) {
   // .text, the IAT section holding kIat, a gap, then the import descriptors.
   const std::uint32_t starts[] = {0x1000, kIatSectionStart, kImportRva, 0x4E68000,
                                   0x4E6A000, 0x4E6C000, 0x4E6E000};
-  const std::uint32_t spans[] = {0x4E62000, kIatSectionEnd - kIatSectionStart, 0x2000, 0x1000,
+  const std::uint32_t spans[] = {0x4E63000, kIatSectionEnd - kIatSectionStart, 0x2000, 0x1000,
                                  0x1000, 0x1000, 0x1000};
   for (unsigned i = 0; i != 7; ++i) {
     put32(d, table + i * 40 + 8, spans[i]);
@@ -284,11 +284,11 @@ int gameTest(const wchar_t* path) {
     check(!out.loadLibrarySlot && !out.callerReturnRva, "mutation rejection clears output");
     mapped[offset] ^= 1;
   };
-  for (const auto rva : {0x8D8360u, 0x4E6160u, 0x4E5CF0u, 0x4E5F30u,
-                          0x4E9BF0u, 0x4E8790u, 0x4E8400u, 0x4E2520u,
-                          0x4E98F0u, 0x4E7360u, 0x4E9D70u})
+  for (const auto rva : {0x8D84E0u, 0x4E61C0u, 0x4E5D50u, 0x4E5F90u,
+                          0x4E9C50u, 0x4E87F0u, 0x4E8460u, 0x4E2580u,
+                          0x4E9950u, 0x4E73C0u, 0x4E9DD0u})
     rejectsMutation(rva, "audited code-block mutation rejected");
-  for (const auto rva : {0x4ED58F0u, 0x4ED58F8u, 0x4ED5AB8u})
+  for (const auto rva : {0x4ED5910u, 0x4ED5918u, 0x4ED5AD8u})
     rejectsMutation(rva, "vtable mutation rejected");
   const auto nt = u32(mapped, 0x3C);
   for (const auto offset : {nt + 4, nt + 8, nt + 24 + 56})

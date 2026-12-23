@@ -362,7 +362,7 @@ DllInfo probeDll(const std::wstring& path) {
 // Pinned profile digest from tools/elite_oculus.py. Hashing is read-only
 // and avoids executing an untrusted game image during installation.
 static const char kQualifiedEliteSha256[] =
-    "acfbf3b2e497bb93390756dbb8c8e763982a22b14e790574a0f249bb1cbb18fd";
+    "b1e9c86ca6c3d7ea693cc86972562cedd6251702b19d1e1565b37108378ae8ae";
 
 EliteExeKind classifyEliteExecutable(const std::wstring& path, std::wstring* fileVersion) {
     const std::string sha = sha256File(path);

@@ -30,12 +30,12 @@ namespace ha {
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kDegPerRad = 57.29577951308232;
 
-// Steam 337337, RVAs. The rig drives the same preflight as the installer.
-constexpr uint32_t kEyeTable = 0x52B10A0, kHmcTable = 0x52B7B18;
-constexpr uint32_t kSlotAngle1 = kHmcTable + 0xB0, kAngle1 = 0x1A828B0;
-constexpr uint32_t kSlotAngle2 = kHmcTable + 0xC8, kAngle2 = 0x1A86140;
-constexpr uint32_t kSlotEyeMatrix = kEyeTable + 0x20, kEyeMatrix = 0xFB2CD0;
-constexpr uint32_t kCameraCall = 0x109F362;
+// Steam 337764, RVAs. The rig drives the same preflight as the installer.
+constexpr uint32_t kEyeTable = 0x52B1210, kHmcTable = 0x52B7C88;
+constexpr uint32_t kSlotAngle1 = kHmcTable + 0xB0, kAngle1 = 0x1A834D0;
+constexpr uint32_t kSlotAngle2 = kHmcTable + 0xC8, kAngle2 = 0x1A86D60;
+constexpr uint32_t kSlotEyeMatrix = kEyeTable + 0x20, kEyeMatrix = 0xFB30D0;
+constexpr uint32_t kCameraCall = 0x109F6A2;
 constexpr uintptr_t kEyeToHmc = 0xD0;   // [eye - 0x58 + 0x128]
 constexpr uint8_t kAngle1Bytes[] = {0xF3, 0x0F, 0x10, 0x81, 0xF0, 0x06, 0x00, 0x00, 0xF3, 0x0F, 0x5C, 0x81, 0x10, 0x07, 0x00, 0x00, 0xC3};
 constexpr uint8_t kAngle2Bytes[] = {0xF3, 0x0F, 0x10, 0x81, 0x0C, 0x07, 0x00, 0x00, 0xF3, 0x0F, 0x58, 0x81, 0xFC, 0x06, 0x00, 0x00, 0xC3};
